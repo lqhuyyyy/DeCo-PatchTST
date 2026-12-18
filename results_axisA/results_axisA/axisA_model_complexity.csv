@@ -1,0 +1,5 @@
+Model,Total_Params,Shared_Params,Local_Params,Shared_Msg_KB_FP16,Shared_Msg_KB_FP32
+DLinear,226466,226466,0,442.32,884.63
+DirectLSTM,73554,73554,0,143.66,287.32
+PatchTSTOriginal,974226,974226,0,1902.79,3805.57
+DeCoPatchTST (Proposed),77337,70848,6489,138.38,276.75
