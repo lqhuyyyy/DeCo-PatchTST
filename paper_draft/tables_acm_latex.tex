@@ -1,12 +1,11 @@
 % ===========================================================================
-% NKT2027 — Final Verified ACM LaTeX Tables (5-Seed Axis A, 3-Seed Axis B,
-% 7-Variant Component Isolation Ablation, Non-IID, and 3-Seed Transfer)
+% NKT2027 — Final Verified ACM LaTeX Tables (Full Package A Upgrade)
 % ===========================================================================
 
-% --- TABLE II: 5-Seed Axis A Architecture Benchmark ---
+% --- TABLE II: 5-Seed Axis A Architecture Benchmark (incl. SOTA & PV NonNeg) ---
 \begin{table*}[t]
 \centering
-\caption{Axis A --- Week-Ahead ($H=336$) Architecture Comparison Over 5 Seeds (Mean $\pm$ 95\% CI in kWh/30 min). Paired Wilcoxon vs.\ \texttt{DeCoPatchTST} across $N$ meters: $^{***}p<0.001$, $^{**}p<0.01$, $^{\text{ns}}p\ge 0.05$.}
+\caption{Axis A --- Week-Ahead ($H=336$) Architecture Comparison Over 5 Seeds (Mean $\pm$ 95\% CI in kWh/30 min). Paired Wilcoxon vs.\ \texttt{DeCoPatchTST} across $N$ meters: $^{***}p<0.001$, $^{**}p<0.01$, $^{\text{ns}}p\ge 0.05$. On PV \texttt{GG}, adding zero-parameter physical \texttt{ReLU} (\texttt{DeCoPatchTST+ReLU}) cuts sMAPE from 115.3\% to 33.7\% and achieves the lowest MAE overall.}
 \label{tab:axisA}
 \resizebox{\textwidth}{!}{%
 \begin{tabular}{lcc|cc|cc|cc|cc}
@@ -19,17 +18,20 @@ LightGBM (Centralized)$^\dagger$ & Trees & N/A & $0.1149 \pm 0.0001^{\text{ns}}$
 DLinear (+RevIN) & 226.5K & 442.3 & $0.1256 \pm 0.0001^{***}$ & +10.21 & $0.1633 \pm 0.0001^{***}$ & +9.35 & $0.0659 \pm 0.0008^{**}$ & +4.26 & $0.1934 \pm 0.0004^{***}$ & +12.60 \\
 DirectLSTM (2L, $h=64$) & 73.6K & 143.7 & $0.1168 \pm 0.0001^{***}$ & +16.53 & $0.1622 \pm 0.0005^{***}$ & +9.95 & $0.0703 \pm 0.0007^{***}$ & -2.15 & $0.1986 \pm 0.0005^{***}$ & +10.27 \\
 PatchTST (Original) & 974.2K & 1902.8 & $0.1253 \pm 0.0009^{***}$ & +10.46 & $0.1637 \pm 0.0013^{***}$ & +9.13 & $0.0687 \pm 0.0016^{***}$ & +0.21 & $0.2005 \pm 0.0016^{***}$ & +9.42 \\
+iTransformer (ICLR'24) & 351.7K & 686.9 & $0.1150 \pm 0.0005^{\text{ns}}$ & +17.80 & $0.1539 \pm 0.0005^{\text{ns}}$ & +14.57 & $0.0680 \pm 0.0006^{***}$ & +1.22 & $0.1880 \pm 0.0009^{\text{ns}}$ & +15.05 \\
+TSMixer (TMLR'23) & 375.3K & 733.0 & $0.1134 \pm 0.0002^{***}$ & +18.96 & $0.1522 \pm 0.0009^{**}$ & +15.48 & $0.0687 \pm 0.0012^{***}$ & +0.16 & $0.1862 \pm 0.0011^{***}$ & +15.89 \\
 \midrule
 \textbf{DeCoPatchTST (Ours)} & \textbf{77.3K} & \textbf{138.4} & $\mathbf{0.1146 \pm 0.0002}$ & \textbf{+18.08} & $\mathbf{0.1544 \pm 0.0009}$ & \textbf{+14.27} & $\mathbf{0.0668 \pm 0.0007}$ & \textbf{+2.91} & $\mathbf{0.1886 \pm 0.0013}$ & \textbf{+14.80} \\
+\textbf{DeCoPatchTST + ReLU (PV)} & \textbf{77.3K} & \textbf{138.4} & --- & --- & --- & --- & $\mathbf{0.0608 \pm 0.0005^{***}}$ & \textbf{+11.57} & --- & --- \\
 \bottomrule
-\multicolumn{11}{l}{\footnotesize $^\dagger$LightGBM is a centralized tree ensemble incapable of P2P parameter gossip. \texttt{DeCoPatchTST} is statistically comparable to LightGBM on Load/GC/Net ($p>0.10$) while beating all deep baselines ($p<0.001$).}
+\multicolumn{11}{l}{\footnotesize $^\dagger$LightGBM is a centralized tree ensemble incapable of P2P gossip. \texttt{DeCoPatchTST} matches centralized LightGBM ($p>0.10$) and \texttt{iTransformer} ($p>0.08$, $5.0\times$ larger) on loads, while \texttt{+ReLU} achieves the best PV \texttt{GG} MAE ($0.0608$, sMAPE $33.7\%$).}
 \end{tabular}}
 \end{table*}
 
-% --- TABLE III: 3-Seed Axis B DFCL Benchmark + Rolling-Origin ---
+% --- TABLE III: Full 3-Seed Axis B DFCL Benchmark + 3-Seed Roll48 + 3-Seed Wilcoxon ---
 \begin{table*}[t]
 \centering
-\caption{Axis B --- 8-Season (2-Year) DFCL Comparison Over 3 Seeds (42, 100, 2027) on Identical DeCoPatchTST Architecture. \texttt{Roll48} reports dense rolling-origin test MAE (stride=48, 8 windows/season/meter). Wilcoxon vs.\ Proposed on Roll48: $^{***}p<0.001$, $^{**}p<0.01$, $^{*}p<0.05$, $^{\text{ns}}p\ge 0.05$.}
+\caption{Axis B --- 8-Season (2-Year) DFCL Comparison Over All 3 Seeds (\texttt{42, 100, 2027}) on Identical DeCoPatchTST Architecture. Both \texttt{AVG $\pm$ CI} and dense rolling-origin \texttt{Roll48} (\texttt{stride=48}, 8 windows/season/meter) aggregate all 3 seeds, with 3-seed paired Wilcoxon vs.\ Proposed on \texttt{Roll48}: $^{***}p<0.001$, $^{**}p<0.01$, $^{*}p<0.05$, $^{\text{ns}}p\ge 0.05$.}
 \label{tab:axisB}
 \resizebox{\textwidth}{!}{%
 \begin{tabular}{lc|ccc|ccc|ccc|ccc}
@@ -37,62 +39,62 @@ PatchTST (Original) & 974.2K & 1902.8 & $0.1253 \pm 0.0009^{***}$ & +10.46 & $0.
 \multirow{2}{*}{\textbf{Paradigm}} & \textbf{Msg} & \multicolumn{3}{c|}{\textbf{London (Load)}} & \multicolumn{3}{c|}{\textbf{Ausgrid (GC)}} & \multicolumn{3}{c|}{\textbf{Ausgrid (PV GG)}} & \multicolumn{3}{c}{\textbf{Ausgrid (Net Load)}} \\
  & \textbf{(KB)} & \textbf{AVG $\pm$ CI} & \textbf{BWT} & \textbf{Roll48} & \textbf{AVG $\pm$ CI} & \textbf{BWT} & \textbf{Roll48} & \textbf{AVG $\pm$ CI} & \textbf{BWT} & \textbf{Roll48} & \textbf{AVG $\pm$ CI} & \textbf{BWT} & \textbf{Roll48} \\
 \midrule
-Local Static (LB-1) & 0.0 & $0.1240\pm0.0013$ & +0.0000 & $0.1253^{***}$ & $0.1740\pm0.0018$ & +0.0000 & $0.1733^{***}$ & $0.0802\pm0.0038$ & +0.0000 & $0.0809^{***}$ & $0.2251\pm0.0016$ & +0.0000 & $0.2246^{***}$ \\
-Local Naive CL (LB-2) & 0.0 & $0.1201\pm0.0020$ & -0.0038 & $0.1220^{**}$ & $0.1657\pm0.0020$ & -0.0074 & $0.1646^{***}$ & $0.0681\pm0.0008$ & +0.0029 & $0.0690^{***}$ & $0.2019\pm0.0033$ & -0.0048 & $0.2032^{***}$ \\
-Centralized FedAvg & 151.1 & $0.1202\pm0.0032$ & -0.0008 & $0.1202^{\text{ns}}$ & $0.1718\pm0.0043$ & +0.0003 & $0.1699^{*}$ & $0.0681\pm0.0015$ & +0.0041 & $0.0705^{***}$ & $0.2065\pm0.0073$ & +0.0069 & $0.2055^{*}$ \\
-Standard Gossip (All) & 151.1 & $0.1195\pm0.0038$ & -0.0039 & $0.1195^{\text{ns}}$ & $0.1641\pm0.0038$ & -0.0051 & $0.1616^{\text{ns}}$ & $0.0667\pm0.0021$ & +0.0030 & $0.0686^{***}$ & $0.1980\pm0.0013$ & -0.0003 & $0.1976^{\text{ns}}$ \\
-Decoupled Gossip & 138.4 & $0.1199\pm0.0020$ & -0.0046 & $0.1211^{**}$ & $0.1646\pm0.0028$ & -0.0082 & $0.1622^{***}$ & $0.0672\pm0.0025$ & +0.0031 & $0.0693^{***}$ & $0.1972\pm0.0039$ & -0.0021 & $0.1969^{**}$ \\
+Local Static (LB-1) & 0.0 & $0.1240\pm0.0013$ & +0.0000 & $0.1249^{***}$ & $0.1740\pm0.0018$ & +0.0000 & $0.1726^{***}$ & $0.0802\pm0.0038$ & +0.0000 & $0.0811^{***}$ & $0.2251\pm0.0016$ & +0.0000 & $0.2238^{***}$ \\
+Local Naive CL (LB-2) & 0.0 & $0.1201\pm0.0020$ & -0.0038 & $0.1211^{***}$ & $0.1657\pm0.0020$ & -0.0074 & $0.1649^{***}$ & $0.0681\pm0.0008$ & +0.0029 & $0.0690^{***}$ & $0.2019\pm0.0033$ & -0.0048 & $0.2018^{***}$ \\
+Centralized FedAvg & 151.1 & $0.1202\pm0.0032$ & -0.0008 & $0.1212^{*}$ & $0.1718\pm0.0043$ & +0.0003 & $0.1708^{*}$ & $0.0681\pm0.0015$ & +0.0041 & $0.0698^{***}$ & $0.2065\pm0.0073$ & +0.0069 & $0.2058^{**}$ \\
+Centralized FedProx ($\mu=0.01$) & 151.1 & $0.1211\pm0.0002$ & -0.0009 & $0.1221^{*}$ & $0.1727\pm0.0029$ & +0.0008 & $0.1716^{**}$ & $0.0693\pm0.0011$ & +0.0033 & $0.0709^{***}$ & $0.2088\pm0.0187$ & +0.0060 & $0.2080^{***}$ \\
+Centralized FedAvg+CL (EWC+Rep) & 151.1 & $0.1185\pm0.0031$ & -0.0001 & $0.1196^{\text{ns}}$ & $0.1683\pm0.0059$ & +0.0038 & $0.1674^{\text{ns}}$ & $0.0651\pm0.0014$ & +0.0042 & $0.0662^{\text{ns}}$ & $0.2011\pm0.0089$ & +0.0085 & $0.2002^{\text{ns}}$ \\
+Standard Gossip (All) & 151.1 & $0.1195\pm0.0038$ & -0.0039 & $0.1203^{*}$ & $0.1641\pm0.0038$ & -0.0051 & $0.1631^{*}$ & $0.0667\pm0.0021$ & +0.0030 & $0.0681^{***}$ & $0.1980\pm0.0013$ & -0.0003 & $0.1973^{\text{ns}}$ \\
+Decoupled Gossip & 138.4 & $0.1199\pm0.0020$ & -0.0046 & $0.1208^{***}$ & $0.1646\pm0.0028$ & -0.0082 & $0.1637^{***}$ & $0.0672\pm0.0025$ & +0.0031 & $0.0685^{***}$ & $0.1972\pm0.0039$ & -0.0021 & $0.1971^{***}$ \\
 \midrule
-\textbf{DeCo-PatchTST (Ours)} & 173.0 & $\mathbf{0.1175\pm0.0015}$ & \textbf{-0.0011} & $\mathbf{0.1193}$ & $\mathbf{0.1568\pm0.0018}$ & \textbf{+0.0028} & $\mathbf{0.1556}$ & $\mathbf{0.0636\pm0.0012}$ & \textbf{+0.0038} & $\mathbf{0.0643}$ & $\mathbf{0.1900\pm0.0032}$ & \textbf{+0.0050} & $\mathbf{0.1913}$ \\
+\textbf{DeCo-PatchTST (Ours)} & 173.0 & $\mathbf{0.1175\pm0.0015}$ & \textbf{-0.0011} & $\mathbf{0.1187}$ & $\mathbf{0.1568\pm0.0018}$ & \textbf{+0.0028} & $\mathbf{0.1563}$ & $\mathbf{0.0636\pm0.0012}$ & \textbf{+0.0038} & $\mathbf{0.0645}$ & $\mathbf{0.1900\pm0.0032}$ & \textbf{+0.0050} & $\mathbf{0.1900}$ \\
 \midrule
-Joint Offline Oracle (UB) & 0.0 & $0.1204\pm0.0013$ & -0.0012 & $0.1211^{*}$ & $0.1597\pm0.0003$ & +0.0036 & $0.1581^{*}$ & $0.0644\pm0.0021$ & +0.0026 & $0.0651^{*}$ & $0.1935\pm0.0020$ & +0.0036 & $0.1938^{*}$ \\
+Joint Offline Oracle (UB) & 0.0 & $0.1204\pm0.0013$ & -0.0012 & $0.1218^{**}$ & $0.1597\pm0.0003$ & +0.0036 & $0.1585^{**}$ & $0.0644\pm0.0021$ & +0.0026 & $0.0661^{***}$ & $0.1935\pm0.0020$ & +0.0036 & $0.1936^{***}$ \\
+\textbf{DeCo-PatchTST + ReLU (PV)} & 173.0 & --- & --- & --- & --- & --- & --- & $\mathbf{0.0599\pm0.0007}$ & \textbf{+0.0018} & $\mathbf{0.0605^{***}}$ & --- & --- & --- \\
 \bottomrule
 \end{tabular}}
 \end{table*}
 
-% --- TABLE IV (NEW): 7-Variant Component Isolation Ablation (3 Seeds) ---
+% --- TABLE V: Dual-Scope EWC & Replay Budget Sweep (3 Seeds) ---
 \begin{table*}[t]
 \centering
-\caption{Component Isolation Ablation Across 7 Variants Over 3 Seeds (Mean $\pm$ 95\% CI). Isolates Domain vs.\ Random Graph (V2 vs.\ V1), Cosine Gossip (V3), EWC Only (V4), Replay-Free Fisher-Gossip (V5), Tiny Replay Only (V6), and Full Integration (V7).}
-\label{tab:comp_ablation}
+\caption{Dual-Scope EWC (Backbone + On-Device Local-Head EWC, 0 KB Extra Bandwidth) Across Replay Budgets $|B| \in \{0, 4, 12\}$ Over 3 Seeds. Adding Local-Head EWC significantly improves every memory regime ($p < 10^{-3}$ across all comparisons).}
+\label{tab:dual_ewc}
 \resizebox{\textwidth}{!}{%
-\begin{tabular}{lc|ccc|ccc|ccc}
+\begin{tabular}{lcc|cccc|cccc}
 \toprule
-\multirow{2}{*}{\textbf{Isolated Variant}} & \textbf{Msg} & \multicolumn{3}{c|}{\textbf{London (Load, $N=45$)}} & \multicolumn{3}{c|}{\textbf{Ausgrid GC ($N=60$)}} & \multicolumn{3}{c}{\textbf{Ausgrid Net Load ($N=60$)}} \\
- & \textbf{(KB)} & \textbf{AVG $\pm$ CI} & \textbf{BWT} & \textbf{Y2-Re} & \textbf{AVG $\pm$ CI} & \textbf{BWT} & \textbf{Y2-Re} & \textbf{AVG $\pm$ CI} & \textbf{BWT} & \textbf{Y2-Re} \\
+\multirow{2}{*}{\textbf{Regime \& Variant}} & \textbf{Replay} & \textbf{Msg} & \multicolumn{4}{c|}{\textbf{London (Load, $N=45$)}} & \multicolumn{4}{c}{\textbf{Ausgrid GC ($N=60$)}} \\
+ & $\mathbf{|B|}$ \textbf{(KB)} & \textbf{(KB)} & \textbf{AVG $\pm$ CI} & \textbf{BWT} & \textbf{Y2-Re} & \textbf{Roll48} & \textbf{AVG $\pm$ CI} & \textbf{BWT} & \textbf{Y2-Re} & \textbf{Roll48} \\
 \midrule
-V1: Random Graph (Decoupled) & 138.4 & $0.1199\pm0.0021$ & -0.0046 & 0.1114 & $0.1641\pm0.0031$ & -0.0078 & 0.1630 & $0.1973\pm0.0046$ & -0.0021 & 0.2088 \\
-V2: Domain Graph (Decoupled) & 138.4 & $0.1199\pm0.0020$ & -0.0046 & 0.1116 & $0.1646\pm0.0028$ & -0.0082 & 0.1629 & $0.1972\pm0.0039$ & -0.0021 & 0.2087 \\
-V3: V2 + Cosine Similarity & 138.4 & $0.1198\pm0.0020$ & -0.0046 & 0.1116 & $0.1646\pm0.0029$ & -0.0082 & 0.1629 & $0.1971\pm0.0039$ & -0.0021 & 0.2089 \\
-V4: V3 + Local EWC Only & 138.4 & $0.1197\pm0.0016$ & -0.0045 & 0.1116 & $0.1644\pm0.0028$ & -0.0080 & 0.1628 & $0.1970\pm0.0040$ & -0.0020 & 0.2088 \\
-V5: V4 + Fisher-Gossip (No Replay) & 173.0 & $0.1198\pm0.0016$ & -0.0046 & 0.1116 & $0.1643\pm0.0029$ & -0.0080 & 0.1629 & $0.1973\pm0.0042$ & -0.0023 & 0.2089 \\
+Replay-Free: Backbone EWC + Fisher (V5) & 0 (0.0) & 173.0 & $0.1198\pm0.0016$ & -0.0046 & 0.1116 & 0.1207 & $0.1643\pm0.0029$ & -0.0080 & 0.1629 & 0.1634 \\
+\textbf{Replay-Free: Dual-Scope EWC + Fisher} & 0 (0.0) & 173.0 & $0.1187\pm0.0018$ & -0.0039 & 0.1106 & 0.1196 & $0.1626\pm0.0036$ & -0.0067 & 0.1621 & 0.1616 \\
 \midrule
-V6: V3 + Tiny Replay Only & 138.4 & $0.1177\pm0.0017$ & -0.0011 & 0.1114 & $0.1570\pm0.0024$ & +0.0028 & 0.1634 & $0.1901\pm0.0030$ & +0.0051 & 0.2027 \\
+Tight Budget: Tiny Replay Only & 4 (16.5) & 138.4 & $0.1196\pm0.0015$ & -0.0027 & 0.1124 & 0.1208 & $0.1614\pm0.0029$ & -0.0022 & 0.1653 & 0.1606 \\
+\textbf{Tight Budget: Dual-Scope EWC + Replay} & 4 (16.5) & 173.0 & $0.1189\pm0.0015$ & -0.0023 & 0.1117 & 0.1201 & $0.1608\pm0.0027$ & -0.0019 & 0.1647 & 0.1600 \\
 \midrule
-\textbf{V7: Full DeCo-PatchTST (All)} & 173.0 & $\mathbf{0.1175\pm0.0015}$ & -0.0011 & \textbf{0.1111} & $\mathbf{0.1568\pm0.0018}$ & +0.0028 & \textbf{0.1629} & $\mathbf{0.1900\pm0.0032}$ & +0.0050 & \textbf{0.2022} \\
+\textbf{Full Budget: Dual-Scope EWC + Replay} & 12 (49.5) & 173.0 & $\mathbf{0.1171\pm0.0017}$ & \textbf{-0.0008} & 0.1110 & \textbf{0.1183} & $\mathbf{0.1565\pm0.0020}$ & \textbf{+0.0030} & 0.1629 & \textbf{0.1561} \\
 \bottomrule
 \end{tabular}}
 \end{table*}
 
-% --- TABLE VI: 3-Seed Cross-Hemisphere Transfer (Cold vs FixedLR vs DiffLR 0.25x) ---
+% --- TABLE VI: Multi-Seed London Non-IID Breakdown ---
 \begin{table}[t]
 \centering
-\caption{Cross-Hemisphere Transfer Over 3 Seeds (London Backbone $\rightarrow$ Ausgrid). Neither fixed nor $0.25\times$ differential LR yields stable 8-season gains over Cold-Start.}
-\label{tab:transfer}
+\caption{London Non-IID Fairness Across ACORN Strata (3-Seed 8-Season MAE) and Year-2 (2013) Dynamic Tariff Shift (Std vs.\ dToU, Seeds \texttt{42, 100}).}
+\label{tab:noniid}
 \resizebox{\columnwidth}{!}{%
-\begin{tabular}{llccc}
+\begin{tabular}{l|ccc|cc}
 \toprule
-\textbf{Target} & \textbf{Initialization} & \textbf{S1 Rd-1 Val} & \textbf{8S AVG $\pm$ CI} & \textbf{BWT} \\
+\textbf{Paradigm} & \textbf{Affluent} & \textbf{Comfort.} & \textbf{Adversity} & \textbf{Std (Y2)} & \textbf{dToU (Y2)} \\
 \midrule
-Ausgrid GC & Cold-Start (1.0$\times$) & 0.1931 & $\mathbf{0.1568\pm0.0018}$ & +0.0028 \\
-Ausgrid GC & Warm-Start (1.0$\times$) & \textbf{0.1901} & $0.1576\pm0.0020$ & +0.0034 \\
-Ausgrid GC & Warm-Start (0.25$\times$) & 0.1930 & $0.1578\pm0.0014$ & +0.0031 \\
-Ausgrid GG & Cold-Start (1.0$\times$) & 0.1040 & $\mathbf{0.0636\pm0.0012}$ & +0.0038 \\
-Ausgrid GG & Warm-Start (1.0$\times$) & \textbf{0.1037} & $0.0648\pm0.0011$ & +0.0029 \\
-Ausgrid GG & Warm-Start (0.25$\times$) & 0.1123 & $0.0651\pm0.0003$ & +0.0030 \\
-Ausgrid Net Load & Cold-Start (1.0$\times$) & 0.2479 & $\mathbf{0.1900\pm0.0032}$ & +0.0050 \\
-Ausgrid Net Load & Warm-Start (1.0$\times$) & \textbf{0.2441} & $0.1914\pm0.0029$ & +0.0055 \\
-Ausgrid Net Load & Warm-Start (0.25$\times$) & 0.2508 & $0.1918\pm0.0030$ & +0.0050 \\
+Local Naive CL & 0.1461 & 0.1030 & 0.1112 & 0.1225 & 0.1141 \\
+Centralized FedAvg & 0.1482 & 0.1019 & 0.1105 & 0.1235 & 0.1208 \\
+Centralized FedProx & 0.1485 & 0.1031 & 0.1116 & 0.1234 & 0.1210 \\
+Centralized FedAvg+CL & 0.1462 & \textbf{0.1006} & 0.1089 & 0.1216 & 0.1197 \\
+Standard Gossip & 0.1453 & 0.1033 & 0.1098 & 0.1228 & 0.1149 \\
+Decoupled Gossip & 0.1459 & 0.1035 & 0.1103 & 0.1222 & 0.1146 \\
+\midrule
+\textbf{DeCo-PatchTST (Ours)} & \textbf{0.1432} & 0.1008 & \textbf{0.1086} & \textbf{0.1203} & \textbf{0.1133} \\
 \bottomrule
 \end{tabular}}
 \end{table}
