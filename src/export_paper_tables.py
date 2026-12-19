@@ -110,7 +110,7 @@ def main():
         "% --- TABLE II: 5-Seed Axis A Architecture Benchmark ---",
         r"\begin{table*}[t]",
         r"\centering",
-        r"\caption{Axis A --- Week-Ahead ($H=336$) Architecture Comparison Over 5 Seeds (Mean $\pm$ 95\% CI in kWh/30 min). Paired Wilcoxon vs.\ \texttt{DeCoPatchTST} across $N$ meters: $^{***}p<0.001$, $^{**}p<0.01$, $^{\text{ns}}p\ge 0.05$.}",
+        r"\caption{Axis A --- Week-Ahead ($H=336$) Architecture Comparison Over 5 Seeds (Mean $\pm$ 95\% CI in kWh/30 min). Best P2P-capable neural model in bold; centralized \texttt{LightGBM} shown for reference. Paired Wilcoxon vs.\ \texttt{DeCoPatchTST} on 5-seed per-meter MAE across $N$ meters: $^{***}p<0.001$, $^{**}p<0.01$, $^{\text{ns}}p\ge 0.05$.}",
         r"\label{tab:axisA}",
         r"\resizebox{\textwidth}{!}{%",
         r"\begin{tabular}{lcc|cc|cc|cc|cc}",
@@ -138,7 +138,11 @@ def main():
                 st = sig_stars(float(wr["p_value"]))
             val_inner = f"{r['MAE_mean']:.4f} \\pm {r['MAE_ci95']:.4f}{st}"
             sk_s = f"{r['Skill_%']:+.2f}"
-            if m_key == "DeCoPatchTST":
+            is_best_neural = (
+                (m_key == "DeCoPatchTST" and ds != "Ausgrid_GG")
+                or (m_key == "DLinear" and ds == "Ausgrid_GG")
+            )
+            if is_best_neural:
                 val_s = f"$\\mathbf{{{val_inner}}}$"
                 sk_s = rf"\textbf{{{sk_s}}}"
             else:
@@ -149,14 +153,14 @@ def main():
         lines.append(" & ".join(cells) + r" \\")
     lines += [
         r"\bottomrule",
-        r"\multicolumn{11}{l}{\footnotesize $^\dagger$LightGBM is a centralized tree ensemble incapable of P2P parameter gossip. \texttt{DeCoPatchTST} is statistically comparable to LightGBM on Load/GC/Net ($p>0.10$) while beating all deep baselines ($p<0.001$).}",
+        r"\multicolumn{11}{l}{\footnotesize $^\dagger$LightGBM is a centralized tree ensemble incapable of P2P parameter gossip. \texttt{DeCoPatchTST} is statistically comparable to LightGBM on Load/GC/Net ($p>0.10$) while beating all deep baselines on residential loads ($p<0.001$).}",
         r"\end{tabular}}",
         r"\end{table*}",
         "",
         "% --- TABLE III: 3-Seed Axis B DFCL Benchmark + Rolling-Origin ---",
         r"\begin{table*}[t]",
         r"\centering",
-        r"\caption{Axis B --- 8-Season (2-Year) DFCL Comparison Over 3 Seeds (42, 100, 2027) on Identical DeCoPatchTST Architecture. \texttt{Roll48} reports dense rolling-origin test MAE (stride=48, 8 windows/season/meter). Wilcoxon vs.\ Proposed on Roll48: $^{***}p<0.001$, $^{**}p<0.01$, $^{*}p<0.05$, $^{\text{ns}}p\ge 0.05$.}",
+        r"\caption{Axis B --- 8-Season (2-Year) DFCL Comparison on Identical DeCoPatchTST Architecture. \texttt{AVG $\pm$ CI} and \texttt{BWT} aggregate 3 seeds (\texttt{42, 100, 2027}); \texttt{Roll48} reports dense rolling-origin test MAE (\texttt{stride=48}, 8 windows/season/meter) and paired Wilcoxon tests vs.\ Proposed across $N$ meters on seed \texttt{2027}: $^{***}p<0.001$, $^{**}p<0.01$, $^{*}p<0.05$, $^{\text{ns}}p\ge 0.05$.}",
         r"\label{tab:axisB}",
         r"\resizebox{\textwidth}{!}{%",
         r"\begin{tabular}{lc|ccc|ccc|ccc|ccc}",
@@ -203,7 +207,7 @@ def main():
         "% --- TABLE IV (NEW): 7-Variant Component Isolation Ablation (3 Seeds) ---",
         r"\begin{table*}[t]",
         r"\centering",
-        r"\caption{Component Isolation Ablation Across 7 Variants Over 3 Seeds (Mean $\pm$ 95\% CI). Isolates Domain vs.\ Random Graph (V2 vs.\ V1), Cosine Gossip (V3), EWC Only (V4), Replay-Free Fisher-Gossip (V5), Tiny Replay Only (V6), and Full Integration (V7).}",
+        r"\caption{Component Isolation Ablation Across 7 Variants Over 3 Seeds (\texttt{42, 100, 2027}; Mean $\pm$ 95\% CI). All reported metrics and paired Wilcoxon tests in this study aggregate all 3 seeds, isolating Domain vs.\ Random Graph (V2 vs.\ V1), Cosine Gossip (V3), Local EWC Only (V4), Replay-Free Fisher-Gossip (V5), Tiny Replay Only (V6), and Full Integration (V7).}",
         r"\label{tab:comp_ablation}",
         r"\resizebox{\textwidth}{!}{%",
         r"\begin{tabular}{lc|ccc|ccc|ccc}",
@@ -232,9 +236,10 @@ def main():
             y2_s = f"{r['Y2_Reentry_mean']:.4f}"
             if v_key == "V7_Full_DeCo_PatchTST":
                 avg_s = f"$\\mathbf{{{avg_inner}}}$"
-                y2_s = rf"\textbf{{{y2_s}}}"
             else:
                 avg_s = f"${avg_inner}$"
+            if (v_key == "V7_Full_DeCo_PatchTST" and ds != "Ausgrid_GC") or (v_key == "V4_Domain_Cosine_EWC" and ds == "Ausgrid_GC"):
+                y2_s = rf"\textbf{{{y2_s}}}"
             cells += [avg_s, bwt_s, y2_s]
         if v_key in ("V6_Domain_Cosine_Replay", "V7_Full_DeCo_PatchTST"):
             lines.append(r"\midrule")

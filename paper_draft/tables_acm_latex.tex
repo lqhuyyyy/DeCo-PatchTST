@@ -6,7 +6,7 @@
 % --- TABLE II: 5-Seed Axis A Architecture Benchmark ---
 \begin{table*}[t]
 \centering
-\caption{Axis A --- Week-Ahead ($H=336$) Architecture Comparison Over 5 Seeds (Mean $\pm$ 95\% CI in kWh/30 min). Paired Wilcoxon vs.\ \texttt{DeCoPatchTST} across $N$ meters: $^{***}p<0.001$, $^{**}p<0.01$, $^{\text{ns}}p\ge 0.05$.}
+\caption{Axis A --- Week-Ahead ($H=336$) Architecture Comparison Over 5 Seeds (Mean $\pm$ 95\% CI in kWh/30 min). Best P2P-capable neural model in bold; centralized \texttt{LightGBM} shown for reference. Paired Wilcoxon vs.\ \texttt{DeCoPatchTST} on 5-seed per-meter MAE across $N$ meters: $^{***}p<0.001$, $^{**}p<0.01$, $^{\text{ns}}p\ge 0.05$.}
 \label{tab:axisA}
 \resizebox{\textwidth}{!}{%
 \begin{tabular}{lcc|cc|cc|cc|cc}
@@ -16,20 +16,20 @@
 \midrule
 Seasonal Naive ($y_{t-336}$) & 0 & 0.0 & 0.1399 & 0.00 & 0.1801 & 0.00 & 0.0688 & 0.00 & 0.2213 & 0.00 \\
 LightGBM (Centralized)$^\dagger$ & Trees & N/A & $0.1149 \pm 0.0001^{\text{ns}}$ & +17.89 & $0.1559 \pm 0.0004^{\text{ns}}$ & +13.42 & $0.0616 \pm 0.0003^{***}$ & +10.41 & $0.1859 \pm 0.0003^{\text{ns}}$ & +15.99 \\
-DLinear (+RevIN) & 226.5K & 442.3 & $0.1256 \pm 0.0001^{***}$ & +10.21 & $0.1633 \pm 0.0001^{***}$ & +9.35 & $0.0659 \pm 0.0008^{**}$ & +4.26 & $0.1934 \pm 0.0004^{***}$ & +12.60 \\
+DLinear (+RevIN) & 226.5K & 442.3 & $0.1256 \pm 0.0001^{***}$ & +10.21 & $0.1633 \pm 0.0001^{***}$ & +9.35 & $\mathbf{0.0659 \pm 0.0008^{**}}$ & \textbf{+4.26} & $0.1934 \pm 0.0004^{***}$ & +12.60 \\
 DirectLSTM (2L, $h=64$) & 73.6K & 143.7 & $0.1168 \pm 0.0001^{***}$ & +16.53 & $0.1622 \pm 0.0005^{***}$ & +9.95 & $0.0703 \pm 0.0007^{***}$ & -2.15 & $0.1986 \pm 0.0005^{***}$ & +10.27 \\
 PatchTST (Original) & 974.2K & 1902.8 & $0.1253 \pm 0.0009^{***}$ & +10.46 & $0.1637 \pm 0.0013^{***}$ & +9.13 & $0.0687 \pm 0.0016^{***}$ & +0.21 & $0.2005 \pm 0.0016^{***}$ & +9.42 \\
 \midrule
-\textbf{DeCoPatchTST (Ours)} & \textbf{77.3K} & \textbf{138.4} & $\mathbf{0.1146 \pm 0.0002}$ & \textbf{+18.08} & $\mathbf{0.1544 \pm 0.0009}$ & \textbf{+14.27} & $\mathbf{0.0668 \pm 0.0007}$ & \textbf{+2.91} & $\mathbf{0.1886 \pm 0.0013}$ & \textbf{+14.80} \\
+\textbf{DeCoPatchTST (Ours)} & \textbf{77.3K} & \textbf{138.4} & $\mathbf{0.1146 \pm 0.0002}$ & \textbf{+18.08} & $\mathbf{0.1544 \pm 0.0009}$ & \textbf{+14.27} & $0.0668 \pm 0.0007$ & +2.91 & $\mathbf{0.1886 \pm 0.0013}$ & \textbf{+14.80} \\
 \bottomrule
-\multicolumn{11}{l}{\footnotesize $^\dagger$LightGBM is a centralized tree ensemble incapable of P2P parameter gossip. \texttt{DeCoPatchTST} is statistically comparable to LightGBM on Load/GC/Net ($p>0.10$) while beating all deep baselines ($p<0.001$).}
+\multicolumn{11}{l}{\footnotesize $^\dagger$LightGBM is a centralized tree ensemble incapable of P2P parameter gossip. \texttt{DeCoPatchTST} is statistically comparable to LightGBM on Load/GC/Net ($p>0.10$) while beating all deep baselines on residential loads ($p<0.001$).}
 \end{tabular}}
 \end{table*}
 
 % --- TABLE III: 3-Seed Axis B DFCL Benchmark + Rolling-Origin ---
 \begin{table*}[t]
 \centering
-\caption{Axis B --- 8-Season (2-Year) DFCL Comparison Over 3 Seeds (42, 100, 2027) on Identical DeCoPatchTST Architecture. \texttt{Roll48} reports dense rolling-origin test MAE (stride=48, 8 windows/season/meter). Wilcoxon vs.\ Proposed on Roll48: $^{***}p<0.001$, $^{**}p<0.01$, $^{*}p<0.05$, $^{\text{ns}}p\ge 0.05$.}
+\caption{Axis B --- 8-Season (2-Year) DFCL Comparison on Identical DeCoPatchTST Architecture. \texttt{AVG $\pm$ CI} and \texttt{BWT} aggregate 3 seeds (\texttt{42, 100, 2027}); \texttt{Roll48} reports dense rolling-origin test MAE (\texttt{stride=48}, 8 windows/season/meter) and paired Wilcoxon tests vs.\ Proposed across $N$ meters on seed \texttt{2027}: $^{***}p<0.001$, $^{**}p<0.01$, $^{*}p<0.05$, $^{\text{ns}}p\ge 0.05$.}
 \label{tab:axisB}
 \resizebox{\textwidth}{!}{%
 \begin{tabular}{lc|ccc|ccc|ccc|ccc}
@@ -53,7 +53,7 @@ Joint Offline Oracle (UB) & 0.0 & $0.1204\pm0.0013$ & -0.0012 & $0.1211^{*}$ & $
 % --- TABLE IV (NEW): 7-Variant Component Isolation Ablation (3 Seeds) ---
 \begin{table*}[t]
 \centering
-\caption{Component Isolation Ablation Across 7 Variants Over 3 Seeds (Mean $\pm$ 95\% CI). Isolates Domain vs.\ Random Graph (V2 vs.\ V1), Cosine Gossip (V3), EWC Only (V4), Replay-Free Fisher-Gossip (V5), Tiny Replay Only (V6), and Full Integration (V7).}
+\caption{Component Isolation Ablation Across 7 Variants Over 3 Seeds (\texttt{42, 100, 2027}; Mean $\pm$ 95\% CI). All reported metrics and paired Wilcoxon tests in this study aggregate all 3 seeds, isolating Domain vs.\ Random Graph (V2 vs.\ V1), Cosine Gossip (V3), Local EWC Only (V4), Replay-Free Fisher-Gossip (V5), Tiny Replay Only (V6), and Full Integration (V7).}
 \label{tab:comp_ablation}
 \resizebox{\textwidth}{!}{%
 \begin{tabular}{lc|ccc|ccc|ccc}
@@ -64,12 +64,12 @@ Joint Offline Oracle (UB) & 0.0 & $0.1204\pm0.0013$ & -0.0012 & $0.1211^{*}$ & $
 V1: Random Graph (Decoupled) & 138.4 & $0.1199\pm0.0021$ & -0.0046 & 0.1114 & $0.1641\pm0.0031$ & -0.0078 & 0.1630 & $0.1973\pm0.0046$ & -0.0021 & 0.2088 \\
 V2: Domain Graph (Decoupled) & 138.4 & $0.1199\pm0.0020$ & -0.0046 & 0.1116 & $0.1646\pm0.0028$ & -0.0082 & 0.1629 & $0.1972\pm0.0039$ & -0.0021 & 0.2087 \\
 V3: V2 + Cosine Similarity & 138.4 & $0.1198\pm0.0020$ & -0.0046 & 0.1116 & $0.1646\pm0.0029$ & -0.0082 & 0.1629 & $0.1971\pm0.0039$ & -0.0021 & 0.2089 \\
-V4: V3 + Local EWC Only & 138.4 & $0.1197\pm0.0016$ & -0.0045 & 0.1116 & $0.1644\pm0.0028$ & -0.0080 & 0.1628 & $0.1970\pm0.0040$ & -0.0020 & 0.2088 \\
+V4: V3 + Local EWC Only & 138.4 & $0.1197\pm0.0016$ & -0.0045 & 0.1116 & $0.1644\pm0.0028$ & -0.0080 & \textbf{0.1628} & $0.1970\pm0.0040$ & -0.0020 & 0.2088 \\
 V5: V4 + Fisher-Gossip (No Replay) & 173.0 & $0.1198\pm0.0016$ & -0.0046 & 0.1116 & $0.1643\pm0.0029$ & -0.0080 & 0.1629 & $0.1973\pm0.0042$ & -0.0023 & 0.2089 \\
 \midrule
 V6: V3 + Tiny Replay Only & 138.4 & $0.1177\pm0.0017$ & -0.0011 & 0.1114 & $0.1570\pm0.0024$ & +0.0028 & 0.1634 & $0.1901\pm0.0030$ & +0.0051 & 0.2027 \\
 \midrule
-\textbf{V7: Full DeCo-PatchTST (All)} & 173.0 & $\mathbf{0.1175\pm0.0015}$ & -0.0011 & \textbf{0.1111} & $\mathbf{0.1568\pm0.0018}$ & +0.0028 & \textbf{0.1629} & $\mathbf{0.1900\pm0.0032}$ & +0.0050 & \textbf{0.2022} \\
+\textbf{V7: Full DeCo-PatchTST (All)} & 173.0 & $\mathbf{0.1175\pm0.0015}$ & -0.0011 & \textbf{0.1111} & $\mathbf{0.1568\pm0.0018}$ & +0.0028 & 0.1629 & $\mathbf{0.1900\pm0.0032}$ & +0.0050 & \textbf{0.2022} \\
 \bottomrule
 \end{tabular}}
 \end{table*}
