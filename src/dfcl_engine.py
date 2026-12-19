@@ -1,15 +1,14 @@
 """
 Decentralized Federated Continual Learning (DFCL) Simulation Engine for NKT2027.
 
-Implements all 7 continual/federated paradigms on the EXACT same DeCoPatchTST backbone
-for clean, apples-to-apples Ablation Studies on Kaggle GPU:
-  1. Local_Static            : Train Season 0 only, freeze (Lower Bound 1 - Concept Drift)
-  2. Local_Naive_CL          : Sequential per-node fine-tuning, no EWC/Replay/Gossip (Lower Bound 2)
-  3. Centralized_FedAvg      : Server averages ALL parameters (theta + phi) across all N nodes
-  4. Standard_Gossip         : Uniform P2P Gossip on ALL parameters (theta + phi), no EWC/Replay
-  5. Decoupled_Gossip        : P2P Gossip on Shared Backbone (theta) only; RevIN + Head kept local
-  6. DeCo_PatchTST_Proposed  : Fisher-Guided Similarity-Weighted Decoupled Gossip + EWC + Tiny Local Replay
-  7. Joint_Offline_Oracle    : Cumulative training on Seasons [0..m] (Upper Bound)
+Supports:
+  - All 7 Axis-B paradigms on the exact same DeCoPatchTST architecture
+  - Modular Component Isolation Ablation flags:
+      (use_cosine, use_ewc, use_fisher_gossip, use_replay, custom_adjacency)
+  - Matched-degree connected Random Graph generator for Domain vs Random topology ablation
+  - Dense Rolling-Origin evaluation (stride=48 -> 8 test windows/season/node, strictly disjoint from Train/Val)
+  - Differential Warm-Start LR (backbone_lr_mult) for Cross-Hemisphere Transfer
+  - Per-node MAE arrays for paired Wilcoxon signed-rank statistical testing
 """
 
 import copy
@@ -26,30 +25,83 @@ from src.models import DeCoPatchTST
 
 
 # ---------------------------------------------------------------------------
-# Fast GPU Tensor Cache for All Nodes & Seasons (~3-10 MB VRAM total!)
+# Fast GPU Tensor Cache (Includes Both Non-Overlapping & Rolling-Origin Test)
 # ---------------------------------------------------------------------------
 
 def build_gpu_season_cache(
     bundle: NKT2027DatasetBundle,
     channel_idx: int,
     device: torch.device,
+    include_rolling_test: bool = True,
 ) -> Dict:
-    """Pre-slice all (node, season, split) windows onto GPU once for ultra-fast DFCL runs."""
-    cache = {s: {"train": {}, "val": {}, "test": {}, "reentry": {}} for s in range(len(bundle.seasons))}
+    """
+    Pre-slice all (node, season, split) windows onto GPU once.
+    Splits cached:
+      - 'train'        : daily-strided (stride=48, 42-44 windows/season)
+      - 'val'          : non-overlapping (stride=336, 1 window/season)
+      - 'test'         : non-overlapping (stride=336, 2 windows/season)
+      - 'test_rolling' : dense rolling-origin inside disjoint 21-day Test segment
+                         (stride=48 -> 8 windows/season/node, zero overlap with Train/Val!)
+      - 'reentry'      : first 21 days of season (stride=336, 2 windows)
+    """
+    splits = ("train", "val", "test", "reentry", "test_rolling") if include_rolling_test else ("train", "val", "test", "reentry")
+    cache = {s: {sp: {} for sp in splits} for s in range(len(bundle.seasons))}
     scalers = {}
+
     for nid in range(bundle.n_nodes):
         mu, sigma = bundle.fit_node_scaler_s0(nid, channel_idx)
         scalers[nid] = (mu, sigma)
         for s_idx in range(len(bundle.seasons)):
-            for split in ("train", "val", "test", "reentry"):
-                X, Y, Xt, Yt = bundle.get_node_windows(nid, s_idx, split, channel_idx)
-                cache[s_idx][split][nid] = (
+            for sp in ("train", "val", "test", "reentry"):
+                X, Y, Xt, Yt = bundle.get_node_windows(nid, s_idx, sp, channel_idx)
+                cache[s_idx][sp][nid] = (
                     torch.from_numpy(X).to(device),
                     torch.from_numpy(Y).to(device),
                     torch.from_numpy(Xt).to(device),
                     torch.from_numpy(Yt).to(device),
                 )
+            if include_rolling_test:
+                Xr, Yr, Xtr, Ytr = bundle.get_node_windows(nid, s_idx, "test", channel_idx, stride=48)
+                cache[s_idx]["test_rolling"][nid] = (
+                    torch.from_numpy(Xr).to(device),
+                    torch.from_numpy(Yr).to(device),
+                    torch.from_numpy(Xtr).to(device),
+                    torch.from_numpy(Ytr).to(device),
+                )
     return {"cache": cache, "scalers": scalers}
+
+
+# ---------------------------------------------------------------------------
+# Matched-Degree Connected Random Graph Builder (For Topology Ablation)
+# ---------------------------------------------------------------------------
+
+def build_matched_random_graph(reference_adj: np.ndarray, seed: int = 42) -> np.ndarray:
+    """
+    Create an undirected connected random graph with the EXACT same number of nodes N
+    and number of undirected edges |E| as reference_adj (uniform edge weight = 1.0).
+    Used to cleanly isolate the benefit of Domain-Aware (ACORN/GPS) P2P graphs.
+    """
+    rng = np.random.default_rng(seed)
+    n = reference_adj.shape[0]
+    target_edges = int((reference_adj > 0).sum() // 2)
+    adj = np.zeros((n, n), dtype=np.float32)
+
+    # Start with a random spanning tree to guarantee 100% connectivity
+    perm = rng.permutation(n)
+    for idx in range(1, n):
+        u = int(perm[idx])
+        v = int(perm[rng.integers(0, idx)])
+        adj[u, v] = 1.0
+        adj[v, u] = 1.0
+
+    # Add remaining random edges until exact |E| is reached
+    existing = n - 1
+    candidates = [(i, j) for i in range(n) for j in range(i + 1, n) if adj[i, j] == 0]
+    rng.shuffle(candidates)
+    for u, v in candidates[: max(0, target_edges - existing)]:
+        adj[u, v] = 1.0
+        adj[v, u] = 1.0
+    return adj
 
 
 # ---------------------------------------------------------------------------
@@ -74,7 +126,6 @@ class TinyReplayBuffer:
         n = X.size(0)
         if n == 0:
             return
-        # Pick evenly spaced representative weeks from the season (e.g. early & late week)
         idx = np.linspace(0, n - 1, min(self.max_per_season, n), dtype=int)
         self.items.append(
             (
@@ -84,7 +135,6 @@ class TinyReplayBuffer:
                 Yt[idx].detach().clone(),
             )
         )
-        # Keep buffer strictly bounded <= max_total windows
         while sum(it[0].size(0) for it in self.items) > self.max_total and len(self.items) > 1:
             self.items.pop(0)
 
@@ -111,10 +161,7 @@ def estimate_backbone_fisher(
     Yt: torch.Tensor,
     huber_delta: float = 0.5,
 ) -> Dict[str, torch.Tensor]:
-    """
-    Estimate empirical diagonal Fisher information F_k = E[(dL/dtheta_k)^2]
-    on Shared Backbone parameters using the local season's training windows.
-    """
+    """Empirical diagonal Fisher F_k = E[(dL/dtheta_k)^2] normalized to mean ~ 1.0."""
     model.eval()
     fisher = {
         name: torch.zeros_like(param, device=param.device)
@@ -138,7 +185,6 @@ def estimate_backbone_fisher(
                 fisher[name] += param.grad.detach() ** 2
         n_batches += 1
 
-    # Average and globally mean-normalize so F_tilde has mean ~ 1.0 (scale-invariant!)
     total_sum = 0.0
     total_cnt = 0
     for name in fisher:
@@ -160,12 +206,10 @@ def flatten_delta(
 
 
 # ---------------------------------------------------------------------------
-# Aggregation Operators (Centralized FedAvg, Standard Gossip, Fisher-Guided Gossip)
+# Aggregation Operators (FedAvg, Uniform Gossip, Modular Fisher/Cosine Gossip)
 # ---------------------------------------------------------------------------
 
 def aggregate_fedavg_all(models: List[DeCoPatchTST]) -> None:
-    """Centralized FedAvg averaging ALL parameters (theta + phi) across all nodes."""
-    n = len(models)
     keys = list(models[0].state_dict().keys())
     avg_state = {}
     for k in keys:
@@ -181,11 +225,6 @@ def aggregate_gossip_uniform(
     decoupled: bool = False,
     self_weight: float = 0.5,
 ) -> None:
-    """
-    Standard P2P Gossip averaging across graph neighbors N(i).
-      - decoupled=False: averages ALL parameters (theta + phi)
-      - decoupled=True : averages ONLY Shared Backbone (theta); RevIN + Head stay local
-    """
     n = len(models)
     snapshots = [
         m.shared_state_dict() if decoupled else copy.deepcopy(m.state_dict())
@@ -221,41 +260,44 @@ def aggregate_fisher_guided_gossip(
     self_weight: float = 0.5,
     sim_tau: float = 2.0,
     fisher_beta: float = 1.5,
+    use_cosine: bool = True,
+    use_fisher_gossip: bool = True,
 ) -> None:
     """
-    PROPOSED: Fisher-Guided Similarity-Weighted Decoupled P2P Gossip.
-      1. Exchanges ONLY Shared Backbone (theta_i) and normalized diagonal Fisher (F_i).
-      2. Weights neighbors by graph prior A_ij * exp(tau * cos(Delta_theta_i, Delta_theta_j)).
-      3. Performs parameter-wise Fisher-weighted consolidation:
-         theta_{i,k} <- [w_ii*(1+beta*F_{i,k})*theta_{i,k} + sum_j w_ij*(1+beta*F_{j,k})*theta_{j,k}]
-                        / [w_ii*(1+beta*F_{i,k}) + sum_j w_ij*(1+beta*F_{j,k})]
+    Modular Decoupled P2P Gossip supporting clean component isolation:
+      - use_cosine=False        -> peer weights proportional only to graph prior A_ij
+      - use_fisher_gossip=False -> sets effective beta=0.0 (no Fisher coordinate weighting)
     """
     n = len(models)
     curr_shared = [m.shared_state_dict() for m in models]
-    deltas = [flatten_delta(curr_shared[i], prev_shared[i]) for i in range(n)]
-    delta_norms = [torch.norm(d) + 1e-8 for d in deltas]
+    if use_cosine:
+        deltas = [flatten_delta(curr_shared[i], prev_shared[i]) for i in range(n)]
+        delta_norms = [torch.norm(d) + 1e-8 for d in deltas]
     keys = list(curr_shared[0].keys())
+    eff_beta = fisher_beta if use_fisher_gossip else 0.0
 
     for i in range(n):
         nbrs = np.where(adjacency[i] > 0)[0]
         if len(nbrs) == 0:
             continue
 
-        # Similarity-weighted peer mixing coefficients w_ij
         scores = []
         for j in nbrs:
-            cos_sim = float(torch.dot(deltas[i], deltas[j]).item() / (delta_norms[i] * delta_norms[j]).item())
-            cos_sim = float(np.clip(cos_sim, -1.0, 1.0))
-            scores.append(float(adjacency[i, j]) * np.exp(sim_tau * cos_sim))
+            if use_cosine:
+                cos_sim = float(torch.dot(deltas[i], deltas[j]).item() / (delta_norms[i] * delta_norms[j]).item())
+                cos_sim = float(np.clip(cos_sim, -1.0, 1.0))
+                scores.append(float(adjacency[i, j]) * np.exp(sim_tau * cos_sim))
+            else:
+                scores.append(float(adjacency[i, j]))
         scores = np.array(scores, dtype=np.float64)
         peer_weights = (scores / (scores.sum() + 1e-12)) * (1.0 - self_weight)
 
-        fi = fishers[i]
+        fi = fishers[i] if eff_beta > 0.0 else None
         new_state = {}
         for k in keys:
             t_i = curr_shared[i][k].float()
             if fi is not None and k in fi:
-                imp_i = self_weight * (1.0 + fisher_beta * fi[k].float())
+                imp_i = self_weight * (1.0 + eff_beta * fi[k].float())
             else:
                 imp_i = torch.full_like(t_i, self_weight)
 
@@ -264,9 +306,9 @@ def aggregate_fisher_guided_gossip(
 
             for idx_n, j in enumerate(nbrs):
                 wj = float(peer_weights[idx_n])
-                fj = fishers[j]
+                fj = fishers[j] if eff_beta > 0.0 else None
                 if fj is not None and k in fj:
-                    imp_j = wj * (1.0 + fisher_beta * fj[k].float())
+                    imp_j = wj * (1.0 + eff_beta * fj[k].float())
                 else:
                     imp_j = wj
                 num = num + imp_j * curr_shared[j][k].float()
@@ -278,7 +320,7 @@ def aggregate_fisher_guided_gossip(
 
 
 # ---------------------------------------------------------------------------
-# Main DFCL Experiment Runner (All 7 Paradigms + Warm-Start Cross-Domain)
+# Main DFCL Experiment Runner
 # ---------------------------------------------------------------------------
 
 def train_node_epochs(
@@ -311,13 +353,11 @@ def train_node_epochs(
             pred = model(X[idx], Xt[idx], Yt[idx])
             loss = F.huber_loss(pred, Y[idx], delta=huber_delta)
 
-            # Tiny Private Local Replay term
             if rep_batch is not None and lambda_rep > 0.0:
                 rX, rY, rXt, rYt = rep_batch
                 r_pred = model(rX, rXt, rYt)
                 loss = loss + lambda_rep * F.huber_loss(r_pred, rY, delta=huber_delta)
 
-            # Backbone EWC Consolidation term
             if ewc_anchor is not None and ewc_fisher is not None and lambda_ewc > 0.0:
                 ewc_pen = 0.0
                 for name, param in model.backbone.named_parameters():
@@ -337,7 +377,6 @@ def evaluate_nodes_on_season(
     season_idx: int,
     split: str = "test",
 ) -> Tuple[float, float, float, np.ndarray]:
-    """Evaluate all nodes on (season_idx, split) in physical kWh units."""
     maes, rmses, smapes = [], [], []
     for nid, model in enumerate(models):
         model.eval()
@@ -361,6 +400,7 @@ def run_dfcl_paradigm(
     n_rounds_per_season: int = 4,
     local_epochs_per_round: int = 4,
     lr: float = 2e-3,
+    backbone_lr_mult: float = 1.0,
     lambda_ewc: float = 0.15,
     lambda_rep: float = 0.35,
     self_weight: float = 0.5,
@@ -368,33 +408,31 @@ def run_dfcl_paradigm(
     fisher_beta: float = 1.5,
     init_shared_backbone: Optional[Dict[str, torch.Tensor]] = None,
     use_time_feats: bool = True,
+    # Explicit modular ablation overrides (None -> default from paradigm name)
+    use_cosine: Optional[bool] = None,
+    use_ewc: Optional[bool] = None,
+    use_fisher_gossip: Optional[bool] = None,
+    use_replay: Optional[bool] = None,
+    custom_adjacency: Optional[np.ndarray] = None,
 ) -> Dict:
-    """
-    Execute a full 8-season DFCL experiment for one paradigm.
-    Returns R_mae [8x8], R_smape [8x8], CL metrics (AVG, CUR, BWT, Y2_Reentry),
-    comm stats, per-node final MAE, and final consensus shared backbone.
-    """
+    """Execute a full 8-season DFCL run with optional component isolation & dense rolling-origin test."""
     torch.manual_seed(seed)
     np.random.seed(seed)
 
     gpu_cache = gpu_data["cache"]
+    has_rolling = "test_rolling" in gpu_cache[0]
+    adj_mat = custom_adjacency if custom_adjacency is not None else bundle.adjacency
     n_nodes = bundle.n_nodes
     K = len(bundle.seasons)
     tf_dim = 5 if use_time_feats else 0
 
-    # Initialize identical base architecture across all nodes
-    base_model = DeCoPatchTST(
-        seq_len=bundle.L,
-        pred_len=bundle.H,
-        time_feat_dim=tf_dim,
-    ).to(device)
+    base_model = DeCoPatchTST(seq_len=bundle.L, pred_len=bundle.H, time_feat_dim=tf_dim).to(device)
     if init_shared_backbone is not None:
         base_model.load_shared_state_dict({k: v.to(device) for k, v in init_shared_backbone.items()})
 
     models = [copy.deepcopy(base_model) for _ in range(n_nodes)]
     param_counts = models[0].count_params()
 
-    # Continual learning state per node
     replay_buffers = [TinyReplayBuffer(max_per_season=2, max_total=12) for _ in range(n_nodes)]
     ewc_anchors: List[Optional[Dict[str, torch.Tensor]]] = [None] * n_nodes
     ewc_fishers: List[Optional[Dict[str, torch.Tensor]]] = [None] * n_nodes
@@ -402,26 +440,36 @@ def run_dfcl_paradigm(
     R_mae = np.zeros((K, K), dtype=np.float64)
     R_rmse = np.zeros((K, K), dtype=np.float64)
     R_smape = np.zeros((K, K), dtype=np.float64)
+    R_roll_mae = np.zeros((K, K), dtype=np.float64) if has_rolling else None
     reentry_mae: List[Optional[float]] = [None] * K
     reentry_smape: List[Optional[float]] = [None] * K
     season0_curve: List[float] = []
 
-    use_ewc = paradigm == "DeCo_PatchTST_Proposed"
-    use_replay = paradigm == "DeCo_PatchTST_Proposed"
+    is_proposed_family = paradigm == "DeCo_PatchTST_Proposed"
+    flag_cosine = (is_proposed_family if use_cosine is None else use_cosine)
+    flag_ewc = (is_proposed_family if use_ewc is None else use_ewc)
+    flag_fisher_gossip = (is_proposed_family if use_fisher_gossip is None else use_fisher_gossip)
+    flag_replay = (is_proposed_family if use_replay is None else use_replay)
+    need_fisher_est = flag_ewc or flag_fisher_gossip
 
     for s_idx in range(K):
-        # 1. Prospective Zero-Shot Re-entry Evaluation BEFORE training on Season s_idx (for s_idx >= 1)
         if s_idx > 0:
             re_m, _, re_s, _ = evaluate_nodes_on_season(models, gpu_cache, s_idx, split="reentry")
             reentry_mae[s_idx] = re_m
             reentry_smape[s_idx] = re_s
 
-        # 2. Training Phase for Season s_idx (skip if Local_Static and s_idx > 0)
         if not (paradigm == "Local_Static" and s_idx > 0):
-            # Mild LR decay after Season 0 to protect acquired representations while adapting
             cur_lr = lr if s_idx == 0 else lr * 0.65
+            # Support Differential LR on Season 0 (e.g., backbone_lr_mult=0.25 for warm-start transfer)
+            bb_lr = cur_lr * (backbone_lr_mult if s_idx == 0 else 1.0)
             optimizers = [
-                torch.optim.AdamW(m.parameters(), lr=cur_lr, weight_decay=1e-4)
+                torch.optim.AdamW(
+                    [
+                        {"params": m.backbone.parameters(), "lr": bb_lr},
+                        {"params": list(m.revin.parameters()) + list(m.head.parameters()), "lr": cur_lr},
+                    ],
+                    weight_decay=1e-4,
+                )
                 for m in models
             ]
 
@@ -430,7 +478,6 @@ def run_dfcl_paradigm(
 
                 for nid in range(n_nodes):
                     if paradigm == "Joint_Offline_Oracle":
-                        # Cumulative training data across Seasons [0..s_idx]
                         X = torch.cat([gpu_cache[t]["train"][nid][0] for t in range(s_idx + 1)], dim=0)
                         Y = torch.cat([gpu_cache[t]["train"][nid][1] for t in range(s_idx + 1)], dim=0)
                         Xt = torch.cat([gpu_cache[t]["train"][nid][2] for t in range(s_idx + 1)], dim=0)
@@ -447,43 +494,43 @@ def run_dfcl_paradigm(
                         Yt=Yt,
                         epochs=local_epochs_per_round,
                         batch_size=32,
-                        replay_buf=replay_buffers[nid] if use_replay else None,
-                        lambda_rep=lambda_rep if use_replay else 0.0,
-                        ewc_anchor=ewc_anchors[nid] if use_ewc else None,
-                        ewc_fisher=ewc_fishers[nid] if use_ewc else None,
-                        lambda_ewc=lambda_ewc if use_ewc else 0.0,
+                        replay_buf=replay_buffers[nid] if flag_replay else None,
+                        lambda_rep=lambda_rep if flag_replay else 0.0,
+                        ewc_anchor=ewc_anchors[nid] if flag_ewc else None,
+                        ewc_fisher=ewc_fishers[nid] if flag_ewc else None,
+                        lambda_ewc=lambda_ewc if flag_ewc else 0.0,
                     )
 
-                # Communication / Aggregation Step
+                # Aggregation
                 if paradigm == "Centralized_FedAvg":
                     aggregate_fedavg_all(models)
                 elif paradigm == "Standard_Gossip":
-                    aggregate_gossip_uniform(models, bundle.adjacency, decoupled=False, self_weight=self_weight)
+                    aggregate_gossip_uniform(models, adj_mat, decoupled=False, self_weight=self_weight)
                 elif paradigm == "Decoupled_Gossip":
-                    aggregate_gossip_uniform(models, bundle.adjacency, decoupled=True, self_weight=self_weight)
-                elif paradigm == "DeCo_PatchTST_Proposed":
+                    aggregate_gossip_uniform(models, adj_mat, decoupled=True, self_weight=self_weight)
+                elif is_proposed_family:
                     aggregate_fisher_guided_gossip(
                         models=models,
                         prev_shared=prev_shared,
                         fishers=ewc_fishers,
-                        adjacency=bundle.adjacency,
+                        adjacency=adj_mat,
                         self_weight=self_weight,
                         sim_tau=sim_tau,
                         fisher_beta=fisher_beta,
+                        use_cosine=flag_cosine,
+                        use_fisher_gossip=flag_fisher_gossip,
                     )
 
-                # Track Season 0 convergence curve (useful for Cross-Domain warm-start plot!)
                 if s_idx == 0:
                     val_m, _, _, _ = evaluate_nodes_on_season(models, gpu_cache, 0, split="val")
                     season0_curve.append(val_m)
 
-            # 3. End-of-Season Continual Consolidation (Update Fisher EMA & Tiny Replay Buffer)
-            if use_ewc or use_replay:
+            if need_fisher_est or flag_replay:
                 for nid in range(n_nodes):
                     X, Y, Xt, Yt = gpu_cache[s_idx]["train"][nid]
-                    if use_replay:
+                    if flag_replay:
                         replay_buffers[nid].add_season_exemplars(X, Y, Xt, Yt)
-                    if use_ewc:
+                    if need_fisher_est:
                         f_curr = estimate_backbone_fisher(models[nid], X, Y, Xt, Yt)
                         if ewc_fishers[nid] is None:
                             ewc_fishers[nid] = f_curr
@@ -494,42 +541,45 @@ def run_dfcl_paradigm(
                             }
                         ewc_anchors[nid] = models[nid].shared_state_dict()
 
-        # 4. Evaluate full row R[s_idx, 0..K-1]
+        # Evaluate full row on standard non-overlapping Test (and dense Rolling-Origin Test if cached)
         for eval_s in range(K):
             m_mae, m_rmse, m_smape, _ = evaluate_nodes_on_season(models, gpu_cache, eval_s, split="test")
             R_mae[s_idx, eval_s] = m_mae
             R_rmse[s_idx, eval_s] = m_rmse
             R_smape[s_idx, eval_s] = m_smape
+            if has_rolling:
+                rm_mae, _, _, _ = evaluate_nodes_on_season(models, gpu_cache, eval_s, split="test_rolling")
+                R_roll_mae[s_idx, eval_s] = rm_mae
 
-    # Compute per-node final MAE averaged over all 8 seasons (for fairness/subgroup breakdown!)
+    # Per-node final MAE across all 8 seasons (for paired Wilcoxon tests across N households!)
     per_node_maes = np.zeros((K, n_nodes), dtype=np.float32)
+    per_node_roll_maes = np.zeros((K, n_nodes), dtype=np.float32) if has_rolling else None
     for eval_s in range(K):
         _, _, _, node_arr = evaluate_nodes_on_season(models, gpu_cache, eval_s, split="test")
         per_node_maes[eval_s] = node_arr
+        if has_rolling:
+            _, _, _, rnode_arr = evaluate_nodes_on_season(models, gpu_cache, eval_s, split="test_rolling")
+            per_node_roll_maes[eval_s] = rnode_arr
 
-    # Consensus shared backbone for Cross-Domain Transfer (London -> Ausgrid)
     keys = list(models[0].shared_state_dict().keys())
     consensus_backbone = {
         k: torch.stack([m.shared_state_dict()[k].float() for m in models], dim=0).mean(dim=0).cpu()
         for k in keys
     }
 
-    # Exact communication accounting
-    n_edges = int((bundle.adjacency > 0).sum() // 2)
+    n_edges = int((adj_mat > 0).sum() // 2)
     if paradigm in ("Local_Static", "Local_Naive_CL", "Joint_Offline_Oracle"):
         comm = compute_comm_cost(0, n_nodes, n_edges, n_rounds_per_season, K, mode="local")
     elif paradigm == "Centralized_FedAvg":
         comm = compute_comm_cost(param_counts["total"], n_nodes, n_edges, n_rounds_per_season, K, mode="centralized")
     elif paradigm == "Standard_Gossip":
         comm = compute_comm_cost(param_counts["total"], n_nodes, n_edges, n_rounds_per_season, K, mode="decentralized")
-    elif paradigm == "Decoupled_Gossip":
-        comm = compute_comm_cost(param_counts["shared"], n_nodes, n_edges, n_rounds_per_season, K, mode="decentralized")
-    else:  # DeCo_PatchTST_Proposed
-        comm = compute_comm_cost(
-            param_counts["shared"], n_nodes, n_edges, n_rounds_per_season, K, mode="decentralized", include_fisher=True
-        )
+    elif paradigm == "Decoupled_Gossip" or not flag_fisher_gossip:
+        comm = compute_comm_cost(param_counts["shared"], n_nodes, n_edges, n_rounds_per_season, K, mode="decentralized", include_fisher=False)
+    else:
+        comm = compute_comm_cost(param_counts["shared"], n_nodes, n_edges, n_rounds_per_season, K, mode="decentralized", include_fisher=True)
 
-    return {
+    out = {
         "paradigm": paradigm,
         "R_mae": R_mae,
         "R_rmse": R_rmse,
@@ -545,3 +595,8 @@ def run_dfcl_paradigm(
         "param_counts": param_counts,
         "consensus_backbone": consensus_backbone,
     }
+    if has_rolling:
+        out["R_roll_mae"] = R_roll_mae
+        out["cl_roll_mae"] = compute_cl_metrics(R_roll_mae, reentry_mae)
+        out["per_node_season_roll_mae"] = per_node_roll_maes
+    return out

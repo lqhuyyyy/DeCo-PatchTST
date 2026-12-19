@@ -9,10 +9,12 @@ London Data/
 ausgrid-solar-data-master/
 
 # Large downloaded / intermediate zip archives & Kaggle duplicate render caches
+results.zip
 results_Note1.zip
 results (1).zip
 processed_data/*.zip
 results_dfcl/*.zip
+results_rigor_*/*.zip
 **/__results___files/
 
 # Personal scratch notes
