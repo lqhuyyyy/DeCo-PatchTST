@@ -20,7 +20,7 @@
 % Title & Authors
 % TODO(AUTHORS): Replace placeholder names and emails below before submission
 % ---------------------------------------------------------------------------
-\title{DeCo-PatchTST: Lightweight Decoupled Gossip and Continual Consolidation for Week-Ahead Residential Load Forecasting}
+\title{DeCo-PatchTST: Lightweight Decoupled Gossip and Dual-Scope Continual Consolidation for Week-Ahead Residential Load Forecasting}
 
 \author{First Author}
 \affiliation{%
@@ -49,7 +49,7 @@
 % Abstract
 % ---------------------------------------------------------------------------
 \begin{abstract}
-Week-ahead residential electricity load and rooftop photovoltaic (PV) forecasting at 30-minute resolution ($L = 336 \rightarrow H = 336$) is critical for home energy management, battery scheduling, and distribution-grid planning. Deploying long-horizon neural forecasters across residential smart meters, however, faces three coupled obstacles: heavy communication payloads in serverless peer-to-peer (P2P) networks, severe non-IID heterogeneity across socio-economic strata and rooftop PV capacities, and seasonal catastrophic forgetting under multi-year concept drift. We present \textbf{DeCo-PatchTST}, a lightweight Decentralized Federated Continual Learning (DFCL) framework tailored to edge smart meters. First, we redesign PatchTST by decoupling a compact, univariate Pre-LayerNorm shared temporal backbone ($70.8\text{K}$ parameters) from a strictly on-device Reversible Instance Normalization (RevIN) and factorized patch-to-patch decoder ($21 \times 16$, $6.5\text{K}$ parameters). This structural redesign cuts P2P payload size by \textbf{13.7$\times$} relative to original PatchTST ($138.4\text{ KB}$ vs.\ $1,902.8\text{ KB}$ in FP16), eliminates BatchNorm instability under non-IID gossip, significantly outperforms all tested deep baselines on all three residential load tasks ($p < 0.001$, paired Wilcoxon over 5 seeds), and matches centralized LightGBM on residential loads ($p > 0.10$). Second, we combine decoupled similarity-weighted P2P gossip with a tiny on-device episodic replay buffer ($\le 12$ windows per meter, $< 50\text{ KB}$), Elastic Weight Consolidation (EWC), and Fisher-guided peer aggregation. Over two-year (8-season) evaluations on 45 London smart meters and 60 Australian Ausgrid prosumers---verified under both non-overlapping and dense rolling-origin (\texttt{stride=48}, $2,880$--$3,840$ cohort test weeks) protocols---DeCo-PatchTST lowers 3-seed MAE by up to \textbf{8.8\%} over centralized FedAvg, significantly beats local joint offline oracle training on all four tasks ($p < 0.05$, rolling-origin Wilcoxon), and flips Backward Transfer from negative forgetting to positive transfer ($+0.0050$ on volatile Net Load). A 7-variant component ablation further isolates each mechanism honestly, revealing that tiny on-device replay drives the primary anti-forgetting jump ($p < 10^{-3}$), while EWC and Fisher-guided gossip provide complementary variance reduction and Year-2 re-entry gains.
+Week-ahead residential electricity load and rooftop photovoltaic (PV) forecasting at 30-minute resolution ($L = 336 \rightarrow H = 336$) is critical for home energy management, battery scheduling, and distribution-grid planning. Deploying long-horizon neural forecasters across residential smart meters, however, faces three coupled obstacles: heavy communication payloads in serverless peer-to-peer (P2P) networks, severe non-IID heterogeneity across socio-economic strata and rooftop PV capacities, and seasonal catastrophic forgetting under multi-year concept drift. We present \textbf{DeCo-PatchTST}, a lightweight Decentralized Federated Continual Learning (DFCL) framework tailored to edge smart meters. First, we redesign PatchTST by decoupling a compact, univariate Pre-LayerNorm shared temporal backbone ($70.8\text{K}$ parameters) from a strictly on-device Reversible Instance Normalization (RevIN) and factorized patch-to-patch decoder ($21 \times 16$, $6.5\text{K}$ parameters), with optional zero-parameter physical \texttt{ReLU} clamping for non-negative PV channels. This redesign cuts P2P payload size by \textbf{13.7$\times$} versus original PatchTST ($138.4\text{ KB}$ vs.\ $1,902.8\text{ KB}$ FP16) and \textbf{5.0--5.3$\times$} versus recent SOTA models (\texttt{iTransformer}, \texttt{TSMixer}), matching \texttt{iTransformer} ($p > 0.08$) and centralized \texttt{LightGBM} ($p > 0.10$) on residential loads over 5 seeds while achieving the lowest PV generation error overall ($0.0608$ MAE, cutting sMAPE from $115.3\%$ to $33.7\%$). Second, we combine decoupled similarity-weighted P2P gossip with \textbf{Dual-Scope EWC} (protecting both shared backbone and on-device local head at zero extra communication), Fisher-guided peer aggregation, and tiny episodic replay ($\le 12$ windows, $< 50\text{ KB}$). Over two-year (8-season) benchmarks on 45 London smart meters and 60 Australian Ausgrid prosumers---verified across 3 seeds under both non-overlapping and dense rolling-origin (\texttt{stride=48}, $2,880$--$3,840$ test weeks) protocols---DeCo-PatchTST significantly outperforms \texttt{FedAvg}, \texttt{FedProx}, \texttt{Decoupled\_Gossip}, and local \texttt{Joint\_Offline\_Oracle} on all four tasks ($p < 0.034$), improves upon server-coordinated \texttt{FedAvg+CL} by up to \textbf{6.8\%} with $2$--$3\times$ narrower confidence intervals, and demonstrates via isolated ablations that Dual-Scope EWC yields highly significant gains across zero-replay ($p < 10^{-6}$), tight-budget ($p \le 0.0011$), and full-budget ($p \le 0.0014$) regimes.
 \end{abstract}
 
 % ---------------------------------------------------------------------------
@@ -79,7 +79,7 @@ Week-ahead residential electricity load and rooftop photovoltaic (PV) forecastin
 \ccsdesc[500]{Computing methodologies~Distributed algorithms}
 \ccsdesc[300]{Hardware~Smart grid}
 
-\keywords{Decentralized Federated Continual Learning, Week-Ahead Load Forecasting, PatchTST, Episodic Replay, Fisher-Guided Gossip, Smart Meters}
+\keywords{Decentralized Federated Continual Learning, Week-Ahead Load Forecasting, PatchTST, Dual-Scope EWC, Fisher-Guided Gossip, Smart Meters}
 
 \maketitle
 
@@ -91,20 +91,20 @@ Week-ahead residential electricity load and rooftop photovoltaic (PV) forecastin
 
 Accurate week-ahead residential load and behind-the-meter photovoltaic (PV) forecasting sits at the upper boundary of short-term load forecasting (STLF) in power engineering~\cite{hong2016probabilistic}, directly governing weekly battery energy storage scheduling, demand-response bidding, and feeder congestion management. When sampled by Advanced Metering Infrastructure (AMI) at standard 30-minute intervals ($\Delta t = 30\text{ min}$, 48 readings per day), predicting one week ahead from one historical week becomes a \emph{long-horizon} multi-step sequence problem with $L = 336$ input steps and $H = 336$ forecast steps. Unlike aggregated substation loads, individual household traces exhibit jagged appliance spikes, nested daily ($s = 48$) and weekly ($s = 336$) periodicities, abrupt solar cloud transients for prosumers, and pronounced multi-year seasonal concept drift~\cite{ukpn2014lcl,ratnam2017ausgrid}.
 
-Centralizing raw 30-minute smart-meter streams into utility clouds creates data-sovereignty and scalability bottlenecks because high-frequency electricity traces expose household occupancy and appliance routines~\cite{taik2020flsmartgrid,fekri2022flsmart}. Federated Learning (FL)~\cite{mcmahan2017fedavg} achieves raw-data localization by training models on-device and aggregating weights on a central server. Yet conventional server-based FL still faces three obstacles in distribution grids: (i)~a central coordinator introduces a single point of failure across large meter fleets; (ii)~uniform server averaging (\texttt{FedAvg}) degrades sharply under severe non-IID skew across affluent vs.\ low-income consumers, flat vs.\ dynamic time-of-use (dToU) tariffs, and prosumers with PV capacities spanning $1$ to $10\text{ kWp}$; and (iii)~standard FL assumes a stationary data distribution, causing sequentially updated models to suffer \emph{catastrophic forgetting} across changing seasons~\cite{kirkpatrick2017ewc,ickin2025fclts}.
+Centralizing raw 30-minute smart-meter streams into utility clouds creates data-sovereignty and scalability bottlenecks because high-frequency electricity traces expose household occupancy and appliance routines~\cite{taik2020flsmartgrid,fekri2022flsmart}. Federated Learning (FL)~\cite{mcmahan2017fedavg} achieves raw-data localization by training models on-device and aggregating weights on a central server. Yet conventional server-based FL still faces three obstacles in distribution grids: (i)~a central coordinator introduces a single point of failure across large meter fleets; (ii)~uniform server averaging (\texttt{FedAvg}, and even proximal \texttt{FedProx}~\cite{li2020fedprox}) degrades sharply under severe non-IID skew across affluent vs.\ low-income consumers, flat vs.\ dynamic time-of-use (dToU) tariffs, and prosumers with PV capacities spanning $1$ to $10\text{ kWp}$; and (iii)~standard FL assumes a stationary data distribution, causing sequentially updated models to suffer \emph{catastrophic forgetting} across changing seasons~\cite{kirkpatrick2017ewc,ickin2025fclts}.
 
 Patch-based Transformers such as \texttt{PatchTST}~\cite{nie2023patchtst} are strong candidates for long-horizon forecasting ($H = 336$) because segmenting noisy sequences into sub-series patches suppresses point-wise noise and avoids autoregressive error accumulation in recurrent networks~\cite{hochreiter1997lstm}. However, deploying off-the-shelf \texttt{PatchTST} into a \emph{Decentralized Federated Continual Learning (DFCL)} setting fails on three counts:
 \begin{enumerate}
-  \item \textbf{Prohibitive P2P Head Overhead:} Its flattened linear head ($42 \times 64 \rightarrow 336$) accounts for over 92\% of total parameters ($903.5\text{K}$ out of $974.2\text{K}$), inflating each P2P message to $\sim 1.9\text{ MB}$ (FP16) and inducing severe single-season overfitting on small household windows.
+  \item \textbf{Prohibitive P2P Head Overhead:} Its flattened linear head ($42 \times 64 \rightarrow 336$) accounts for over 92\% of total parameters ($903.5\text{K}$ out of $974.2\text{K}$), inflating each P2P message to $\sim 1.9\text{ MB}$ (FP16) and inducing severe single-season overfitting on small household windows. Even newer full-series baselines such as \texttt{iTransformer}~\cite{liu2024itransformer} and \texttt{TSMixer}~\cite{chen2023tsmixer} require $687$--$733\text{ KB}$ per full exchange.
   \item \textbf{Non-IID Normalization \& Weight Collapse:} Its default \texttt{BatchNorm1d} layers accumulate incompatible running statistics across heterogeneous households, while uniform averaging destroys household-specific load magnitudes and tariff sensitivities.
-  \item \textbf{Spatial--Temporal Forgetting in Decoupled Networks:} In a decoupled architecture, protecting only shared backbone weights via parameter regularization cannot prevent unanchored local heads from forgetting earlier seasons, while uniform peer averaging can overwrite seasonal backbone representations.
+  \item \textbf{Decoupled Head Forgetting:} In a decoupled architecture, regularizing only shared backbone weights $\theta_i$ leaves the strictly local head $\phi_i$ unprotected across seasonal boundaries, causing severe replay-free forgetting unless local heads are also consolidated.
 \end{enumerate}
 
 To address these challenges jointly, we propose \textbf{DeCo-PatchTST} (\emph{Decentralized Continual PatchTST}). Our main contributions are:
 \begin{itemize}
-  \item \textbf{Communication-Efficient Decoupled Patch Architecture:} Replacing \texttt{PatchTST}'s flattened projection with a strictly on-device factorized patch-to-patch decoder ($21 \times 16$) paired with local \texttt{RevIN}~\cite{kim2022revin} and cyclical calendar fusion ($6.5\text{K}$ local parameters), decoupled from a univariate Pre-LayerNorm shared backbone ($70.8\text{K}$ parameters), reduces transmitted P2P payloads by \textbf{13.7$\times$} ($138.4\text{ KB}$ FP16). Across 5 seeds, \texttt{DeCoPatchTST} beats all deep baselines on residential loads ($p < 0.001$, paired Wilcoxon), lifts mean Skill by \textbf{+5.2\%} over original \texttt{PatchTST}, and matches centralized \texttt{LightGBM} on residential loads ($p > 0.10$) (Section~\ref{sec:res_axisA}).
-  \item \textbf{Decoupled Continual Gossip \& Rigorous Component Isolation:} We integrate decoupled similarity-weighted P2P gossip with tiny on-device episodic replay ($\le 12$ windows, $< 50\text{ KB}$), Elastic Weight Consolidation (EWC), and Fisher-guided peer consolidation. Through a dedicated 7-variant ablation over 3 seeds ($N = 45$--$60$ meters), we isolate every component's exact statistical effect---demonstrating that tiny on-device replay is the primary anti-forgetting driver ($p < 10^{-3}$) because it anchors both shared backbone and local head end-to-end, while EWC and Fisher-guided gossip deliver complementary variance reduction ($15\%$ tighter 95\% CI on London, $24\%$ on Ausgrid \texttt{GC}), improved Year-2 re-entry over replay-only across all three tasks, and statistically significant gains on Ausgrid \texttt{GC} ($p = 0.023$) (Section~\ref{sec:res_ablation}).
-  \item \textbf{Two-Year Multi-Protocol Benchmark \& Honest Negative Transfer Analysis:} We build a leakage-free 8-season (2-year) benchmark on 45 London meters (seasonal drift + real 2013 \texttt{dToU} shift) and 60 Australian Ausgrid prosumers (\texttt{GC}, \texttt{GG}, \texttt{Net\_Load}), evaluated under both non-overlapping (\texttt{stride=336}) and dense rolling-origin (\texttt{stride=48}, $2,880$--$3,840$ test weeks) splits with paired Wilcoxon tests. We also report a candid 3-seed study of cross-hemisphere transfer (\texttt{London} $\rightarrow$ \texttt{Ausgrid}) under both fixed and $0.25\times$ differential learning rates, documenting early Round-1 acceleration alongside mild negative transfer over 8 seasons (Section~\ref{sec:res_transfer}).
+  \item \textbf{Communication-Efficient Decoupled Patch Architecture:} Replacing \texttt{PatchTST}'s flattened projection with a strictly on-device factorized patch-to-patch decoder ($21 \times 16$) paired with local \texttt{RevIN}~\cite{kim2022revin} and cyclical calendar fusion ($6.5\text{K}$ local parameters), decoupled from a univariate Pre-LayerNorm shared backbone ($70.8\text{K}$ parameters), cuts P2P payloads by \textbf{13.7$\times$} versus original \texttt{PatchTST} ($138.4\text{ KB}$ FP16) and \textbf{5.0--5.3$\times$} versus \texttt{iTransformer} and \texttt{TSMixer}. Over 5 seeds, \texttt{DeCoPatchTST} matches centralized \texttt{LightGBM} ($p > 0.10$) and \texttt{iTransformer} ($p > 0.08$) on residential loads, while adding zero-parameter physical \texttt{ReLU} clamping on solar PV (\texttt{GG}) cuts sMAPE from $115.3\%$ to $33.7\%$ and achieves the lowest PV MAE of all tested models ($0.0608$, Section~\ref{sec:res_axisA}).
+  \item \textbf{Dual-Scope Continual Consolidation \& Exhaustive Ablation:} We pair decoupled similarity-weighted Fisher-guided P2P gossip with \textbf{Dual-Scope EWC} (computing an independent local Fisher matrix for $\phi_i$ in the same backward pass at \emph{zero extra P2P bandwidth}) and optional tiny on-device episodic replay ($\le 12$ windows, $< 50\text{ KB}$). Through both a 7-variant component ablation and a Dual-Scope EWC budget sweep ($|B| \in \{0, 4, 12\}$) over 3 seeds, we show that while tiny replay anchors end-to-end memory, Dual-Scope EWC delivers highly significant gains across every memory regime---including strict zero-replay ($p = 4.5\times 10^{-7}$ London, $3.0\times 10^{-9}$ Ausgrid \texttt{GC}), tight 1-year buffers ($p \le 0.0011$), and full replay ($p \le 0.0014$, Section~\ref{sec:res_ablation}).
+  \item \textbf{Two-Year Multi-Seed Benchmark Against Fair Centralized CL \& Honest Transfer Study:} On 45 London meters (seasonal drift + real 2013 \texttt{dToU} shift) and 60 Ausgrid prosumers (\texttt{GC}, \texttt{GG}, \texttt{Net\_Load}) evaluated over 3 seeds under both non-overlapping (\texttt{stride=336}) and dense rolling-origin (\texttt{stride=48}, $2,880$--$3,840$ test weeks) protocols, \texttt{DeCo-PatchTST} significantly beats \texttt{FedAvg}, \texttt{FedProx}, \texttt{Decoupled\_Gossip}, and local \texttt{Joint\_Offline\_Oracle} on all 4/4 tasks ($p < 0.034$), outperforms server-coordinated \texttt{FedAvg+CL} (given identical EWC + Replay) by up to \textbf{6.8\%} with $2$--$3\times$ tighter 95\% CIs, and candidly documents negative long-horizon cross-hemisphere transfer (\texttt{London} $\rightarrow$ \texttt{Ausgrid}, Section~\ref{sec:res_transfer}).
 \end{itemize}
 
 % ===========================================================================
@@ -114,13 +114,13 @@ To address these challenges jointly, we propose \textbf{DeCo-PatchTST} (\emph{De
 \label{sec:related}
 
 \subsection{Long-Horizon Residential Load and PV Forecasting}
-Gradient-boosted decision trees (\texttt{LightGBM}~\cite{ke2017lightgbm}) remain strong tabular benchmarks on smart-meter loads, yet trees rely on centralized tabular pooling and cannot naturally perform differentiable weight consolidation or P2P gossip. Recurrent models (\texttt{LSTM}~\cite{hochreiter1997lstm}) are compact for edge deployment~\cite{fekri2022flsmart}, but compressing $L = 336$ steps into a fixed hidden state creates an information bottleneck at week-ahead horizons. Long-sequence neural forecasters mitigate this via moving-average linear decomposition (\texttt{DLinear}~\cite{zeng2023dlinear}), reversible instance normalization (\texttt{RevIN}~\cite{kim2022revin}), sub-series patching (\texttt{PatchTST}~\cite{nie2023patchtst}), and variate-wise attention (\texttt{iTransformer}~\cite{liu2024itransformer}). \texttt{PatchTST}'s channel-independent design is well suited to heterogeneous consumer/prosumer fleets, provided its $903.5\text{K}$-parameter output head is factorized for edge P2P budgets.
+Gradient-boosted decision trees (\texttt{LightGBM}~\cite{ke2017lightgbm}) remain strong tabular benchmarks on smart-meter loads, yet trees rely on centralized tabular pooling and cannot naturally perform differentiable weight consolidation or P2P gossip. Recurrent models (\texttt{LSTM}~\cite{hochreiter1997lstm}) are compact for edge deployment~\cite{fekri2022flsmart}, but compressing $L = 336$ steps into a fixed hidden state creates an information bottleneck at week-ahead horizons. Recent long-sequence neural forecasters mitigate this via linear decomposition (\texttt{DLinear}~\cite{zeng2023dlinear}), reversible instance normalization (\texttt{RevIN}~\cite{kim2022revin}), sub-series patching (\texttt{PatchTST}~\cite{nie2023patchtst}), inverted variate-wise attention (\texttt{iTransformer}~\cite{liu2024itransformer}), and all-MLP time-feature mixing (\texttt{TSMixer}~\cite{chen2023tsmixer}). While \texttt{iTransformer} and \texttt{TSMixer} achieve strong centralized accuracy, their full-horizon dense projections ($352\text{K}$--$375\text{K}$ parameters) carry $5\times$ higher communication overhead than a factorized patch backbone.
 
 \subsection{Federated and Decentralized Learning in Smart Grids}
-Early federated smart-grid frameworks combined \texttt{FedAvg}~\cite{mcmahan2017fedavg} with LSTMs to localize residential meter data~\cite{taik2020flsmartgrid,fekri2022flsmart}. More recently, \texttt{Time-FFM}~\cite{liu2024timeffm} benchmarked federated adaptations of \texttt{PatchTST} and foundation models across heterogeneous domains. To handle non-IID clients, personalized FL methods such as \texttt{FedPer}~\cite{arivazhagan2019fedper} and \texttt{FedRep}~\cite{collins2021fedrep} decouple shared feature extractors from local heads, while decentralized parallel SGD~\cite{lian2017dsgd} removes the central server via gossip over sparse graphs. Existing federated time-series works, however, remain largely server-coordinated and static, leaving serverless P2P gossip for compact patch Transformers underexplored.
+Early federated smart-grid frameworks combined \texttt{FedAvg}~\cite{mcmahan2017fedavg} with LSTMs to localize residential meter data~\cite{taik2020flsmartgrid,fekri2022flsmart}. Proximal regularization (\texttt{FedProx}~\cite{li2020fedprox}) curbs client drift under non-IID heterogeneity, while personalized FL methods such as \texttt{FedPer}~\cite{arivazhagan2019fedper} and \texttt{FedRep}~\cite{collins2021fedrep} decouple shared feature extractors from local heads, and \texttt{Time-FFM}~\cite{liu2024timeffm} adapts patch Transformers to federated forecasting. Decentralized parallel SGD~\cite{lian2017dsgd} removes the central server via gossip over sparse graphs. Existing federated time-series works, however, remain largely server-coordinated and static, leaving serverless P2P gossip for compact continual patch Transformers underexplored.
 
 \subsection{Continual Learning for Non-Stationary Time Series}
-Streaming residential load profiles experience recurring seasonal drift and abrupt tariff shifts. Continual learning mitigates forgetting via weight regularization (\texttt{EWC}~\cite{kirkpatrick2017ewc}) or bounded episodic replay~\cite{lopezpaz2017gem}. Recent federated continual learning (FCL) time-series studies~\cite{ickin2025fclts} still assume server-coordinated rounds and shorter horizons. Crucially, when continual learning is combined with decoupled P2P gossip, isolating how replay, EWC, Fisher-weighted aggregation, and topology choices interact on real multi-year smart-meter data has remained an open empirical question that we directly address.
+Streaming residential load profiles experience recurring seasonal drift and abrupt tariff shifts. Continual learning mitigates forgetting via parameter regularization (\texttt{EWC}~\cite{kirkpatrick2017ewc}) or bounded episodic replay~\cite{lopezpaz2017gem}. Recent federated continual learning (FCL) time-series studies~\cite{ickin2025fclts} still assume server-coordinated rounds and shorter horizons. Crucially, when continual learning is combined with decoupled P2P gossip, understanding how local-head regularization, backbone Fisher consolidation, replay budget, and server vs.\ serverless topology interact on multi-year smart-meter data remains an open empirical question that we systematically resolve.
 
 % ===========================================================================
 % SECTION 3: METHODOLOGY
@@ -130,7 +130,7 @@ Streaming residential load profiles experience recurring seasonal drift and abru
 
 \subsection{Problem Formulation and Multi-Year Protocol}
 \label{sec:problem}
-Consider a serverless distribution network of $N$ smart meters modeled as an undirected connected graph $\mathcal{G} = (\mathcal{V}, \mathcal{E})$ with symmetric prior edge weights $A_{ij} \ge 0$ and peer neighborhood $\mathcal{N}(i) = \{j \in \mathcal{V} : A_{ij} > 0\}$. Meter $i$ observes a local 30-minute energy stream $x_i \in \mathbb{R}^{C_i \times T}$ over two full years ($T = 35,088$ steps), partitioned chronologically into $K = 8$ consecutive seasonal phases $\mathcal{S}_0, \dots, \mathcal{S}_7$. Each sample maps one historical week $X_{i,t} = x_{i,t-L+1:t} \in \mathbb{R}^{C_i \times L}$ ($L = 336$) and known future cyclical calendar features $E^{\text{fut}}_{t} \in \mathbb{R}^{5 \times H}$ (\texttt{sin/cos} time-of-day, \texttt{sin/cos} day-of-week, weekend flag) to the next week $\hat{Y}_{i,t} \in \mathbb{R}^{C_i \times H}$ ($H = 336$). Raw metering data remains strictly on-device.
+Consider a serverless distribution network of $N$ smart meters modeled as an undirected connected graph $\mathcal{G} = (\mathcal{V}, \mathcal{E})$ with symmetric prior edge weights $A_{ij} \ge 0$ and peer neighborhood $\mathcal{N}(i) = \{j \in \mathcal{V} : A_{ij} > 0\}$. Meter $i$ observes a local 30-minute energy stream $x_i \in \mathbb{R}^{C_i \times T}$ over two full years ($T = 35,088$ steps), partitioned chronologically into $K = 8$ consecutive seasonal phases $\mathcal{S}_0, \dots, \mathcal{S}_7$. Each sample maps one historical week $X_{i,t} = x_{i,t-L+1:t} \in \mathbb{R}^{C_i \times L}$ ($L = 336$) and known cyclical calendar features $E_{t} \in \mathbb{R}^{5 \times H}$ (\texttt{sin/cos} time-of-day, \texttt{sin/cos} day-of-week, weekend flag) to the next week $\hat{Y}_{i,t} \in \mathbb{R}^{C_i \times H}$ ($H = 336$). Raw metering data remains strictly on-device.
 
 After training on phase $m \in \{0,\dots,K-1\}$, every meter evaluates its model on the strictly disjoint test split of all phases $j \in \{0,\dots,K-1\}$ in physical units ($\text{kWh}/30\text{ min}$), populating the $K \times K$ error matrix $R$ where $R_{m,j}$ is the cohort-mean test MAE. Following the regression sign convention of~\cite{lopezpaz2017gem} (lower error is better):
 \begin{align}
@@ -138,7 +138,7 @@ After training on phase $m \in \{0,\dots,K-1\}$, every meter evaluates its model
   \text{BWT} &= \frac{1}{K-1}\sum_{j=0}^{K-2}\left(R_{j,j} - R_{K-1,j}\right).
   \label{eq:cl_metrics}
 \end{align}
-Here $\text{BWT} < 0$ indicates forgetting, $\text{BWT} \approx 0$ zero forgetting, and $\text{BWT} > 0$ positive backward transfer. Immediately \emph{before} training on each new phase $m \ge 1$, we also evaluate the phase-$(m-1)$ model zero-shot on the first two non-overlapping weeks of phase $m$ (\texttt{reentry} split); averaging over Year-2 phases ($m \in \{4,5,6,7\}$, starting at Year-2 Winter $S_5$) yields \textbf{Y2-Reentry MAE}. To guard against small per-season sample variance, we evaluate both standard non-overlapping test windows (\texttt{stride=336}, 2 weeks/season/meter) and dense rolling-origin test windows (\texttt{stride=48}, 8 daily-shifted weeks/season/meter, strictly inside the disjoint 21-day test span).
+Here $\text{BWT} < 0$ indicates forgetting, $\text{BWT} \approx 0$ zero forgetting, and $\text{BWT} > 0$ positive backward transfer. Immediately \emph{before} training on each new phase $m \ge 1$, we also evaluate the phase-$(m-1)$ model zero-shot on the first two non-overlapping weeks of phase $m$ (\texttt{reentry} split); averaging over Year-2 phases ($m \in \{4,5,6,7\}$, starting at Year-2 Winter $S_5$) yields \textbf{Y2-Reentry MAE}. To guard against per-season sample variance, all DFCL paradigms are evaluated over 3 seeds under both standard non-overlapping windows (\texttt{stride=336}, 2 weeks/season/meter) and dense rolling-origin windows (\texttt{stride=48}, 8 daily-shifted weeks/season/meter inside the disjoint 21-day test span).
 
 \subsection{Decoupled Factorized Patch Architecture}
 \label{sec:arch}
@@ -152,7 +152,7 @@ For window $x \in \mathbb{R}^{L}$, meter $i$ computes instance statistics $(\mu_
   \hat{y} = \sigma_x \left(\frac{\tilde{y} - \beta_i}{\gamma_i + \epsilon}\right) + \mu_x.
   \label{eq:revin}
 \end{equation}
-Keeping $(\gamma_i, \beta_i, \mu_x, \sigma_x)$ on-device removes seasonal amplitude drift and supports raw-data localization by avoiding direct transmission of household kWh magnitudes or scale statistics.
+For physically non-negative renewable channels such as rooftop PV generation (\texttt{GG}), an optional zero-parameter clamping gate $\hat{y} \leftarrow \max(0, \hat{y})$ (\texttt{ReLU}) eliminates unphysical negative nighttime residuals. Keeping $(\gamma_i, \beta_i, \mu_x, \sigma_x)$ on-device removes seasonal amplitude drift and supports raw-data localization by avoiding direct transmission of household kWh magnitudes or scale statistics.
 
 \paragraph{2) Shared Pre-LayerNorm Patch Backbone ($\theta_i$, $70.8\text{K}$ params).}
 After right-end replication padding of length $S = 8$, $\tilde{x}$ is segmented into patches of length $P = 16$ ($8\text{ h}$) with stride $S = 8$ ($4\text{ h}$), yielding $N_p = \lfloor(336 - 16)/8\rfloor + 2 = 42$ tokens $X_p \in \mathbb{R}^{42 \times 16}$. Tokens are embedded to $d = 64$ with learnable positional embeddings $W_{\text{pos}} \in \mathbb{R}^{42 \times 64}$ and passed through $E = 2$ Transformer encoder layers ($4$ heads, $d_{\text{ff}} = 128$, GELU, dropout $0.1$) producing $Z \in \mathbb{R}^{42 \times 64}$. Replacing \texttt{PatchTST}'s \texttt{BatchNorm1d} with \textbf{Pre-LayerNorm} (\texttt{norm\_first=True}) eliminates batch-statistic divergence across non-IID peers. The shared backbone contains exactly $70,848$ parameters ($138.4\text{ KB}$ FP16) and is channel-agnostic across London and Ausgrid.
@@ -164,46 +164,47 @@ Instead of flattening $Z \in \mathbb{R}^{42 \times 64}$ through a $2688 \times 3
   \tilde{Y}_p &= \text{MLP}_{\text{feat}}(U) \in \mathbb{R}^{21 \times 16} \xrightarrow{\text{reshape}} \tilde{y} \in \mathbb{R}^{336},
   \label{eq:factorized_head}
 \end{align}
-where $W_{\text{time}} \in \mathbb{R}^{21 \times 42}$ ($903$ params), $\bar{E}^{\text{fut}} \in \mathbb{R}^{21 \times 5}$ averages future cyclical features per 8-hour patch via $W_{\text{cal}} \in \mathbb{R}^{5 \times 64}$ ($384$ params), and $\text{MLP}_{\text{feat}}$ ($64 \rightarrow 64 \rightarrow 16$, $5.2\text{K}$ params) decodes intra-patch waveforms. Local parameters total $6,489$, bringing the entire model to $77,337$ parameters---\textbf{12.6$\times$ smaller} than original \texttt{PatchTST} ($974.2\text{K}$) and \textbf{13.7$\times$ lighter} per transmitted message.
+where $W_{\text{time}} \in \mathbb{R}^{21 \times 42}$ ($903$ params), $\bar{E}^{\text{fut}} \in \mathbb{R}^{21 \times 5}$ averages future cyclical features per 8-hour patch via $W_{\text{cal}} \in \mathbb{R}^{5 \times 64}$ ($384$ params), and $\text{MLP}_{\text{feat}}$ ($64 \rightarrow 64 \rightarrow 16$, $5.2\text{K}$ params) decodes intra-patch waveforms. Local parameters total $6,489$, bringing the entire model to $77,337$ parameters---\textbf{12.6$\times$ smaller} than original \texttt{PatchTST} ($974.2\text{K}$), \textbf{4.5--4.9$\times$ smaller} than \texttt{iTransformer}/\texttt{TSMixer}, and \textbf{13.7$\times$ lighter} per P2P message than original \texttt{PatchTST}.
 
-\subsection{Decoupled Continual Consolidation and Fisher-Guided Gossip}
+\subsection{Dual-Scope Continual Consolidation and Fisher-Guided Gossip}
 \label{sec:method_dfcl}
 
-\paragraph{Local Continual Objective.}
-During seasonal phase $m$, meter $i$ optimizes $(\theta_i, \phi_i)$ over its current training batch $\mathcal{D}_i^{(m)}$ and a tiny on-device replay buffer $\mathcal{B}_i$ holding $\le 12$ representative two-week windows ($\le 2$ per past season, $< 50\text{ KB}$ local flash, never transmitted):
-\begin{equation}
-  \mathcal{L}_i^{(m)}(\theta_i, \phi_i) = \mathcal{L}_{\delta}(\hat{Y}_i, Y_i)
-  + \lambda_{\text{rep}}\,\mathcal{L}_{\delta}(\hat{Y}_i^{\mathcal{B}}, Y_i^{\mathcal{B}})
-  + \lambda_{\text{ewc}} \sum_{k} \tilde{F}_{i,k}^{(m-1)}\left(\theta_{i,k} - \theta_{i,k}^{*(m-1)}\right)^2,
+\paragraph{Dual-Scope Continual Objective.}
+During seasonal phase $m$, meter $i$ optimizes $(\theta_i, \phi_i)$ over its current training batch $\mathcal{D}_i^{(m)}$ and an optional tiny on-device replay buffer $\mathcal{B}_i$ holding $|B| \in \{0, 4, 12\}$ representative two-week windows ($0$--$49.5\text{ KB}$ local flash, never transmitted). Unlike standard backbone-only EWC---which leaves the personalized head $\phi_i$ vulnerable to seasonal drift---our \textbf{Dual-Scope EWC} regularizes \emph{both} the shared backbone $\theta_i$ and the strictly local module $\phi_i$:
+\begin{align}
+  \mathcal{L}_i^{(m)}(\theta_i, \phi_i) &= \mathcal{L}_{\delta}(\hat{Y}_i, Y_i)
+  + \lambda_{\text{rep}}\,\mathcal{L}_{\delta}(\hat{Y}_i^{\mathcal{B}}, Y_i^{\mathcal{B}}) \nonumber \\
+  &+ \lambda_{\text{ewc}} \sum_{k} \tilde{F}_{i,k}^{\theta,(m-1)}\!\left(\theta_{i,k} - \theta_{i,k}^{*(m-1)}\right)^2 \nonumber \\
+  &+ \lambda_{\text{head}} \sum_{l} \tilde{F}_{i,l}^{\phi,(m-1)}\!\left(\phi_{i,l} - \phi_{i,l}^{*(m-1)}\right)^2,
   \label{eq:local_loss}
-\end{equation}
-where $\mathcal{L}_{\delta}$ is the Huber loss ($\delta = 0.5$), $\theta_i^{*(m-1)}$ is the prior-season backbone anchor, and $\tilde{F}_{i}^{(m-1)}$ is the mean-normalized empirical diagonal Fisher information of the backbone updated via EMA at each phase boundary:
+\end{align}
+where $\mathcal{L}_{\delta}$ is the Huber loss ($\delta = 0.5$), $(\theta_i^{*(m-1)}, \phi_i^{*(m-1)})$ are prior-season anchors, and both diagonal Fishers $(\tilde{F}_i^{\theta}, \tilde{F}_i^{\phi})$ are estimated in a \emph{single} backward pass at each phase boundary, independently normalized to unit mean and updated via EMA:
 \begin{equation}
-  F_{i,k}^{\text{curr}} = \mathbb{E}_{\mathcal{D}_i^{(m)}}\!\left[\left(\frac{\partial \mathcal{L}_{\delta}}{\partial \theta_{i,k}}\right)^2\right], \quad
+  F_{i,p}^{\text{curr}} = \mathbb{E}_{\mathcal{D}_i^{(m)}}\!\left[\left(\frac{\partial \mathcal{L}_{\delta}}{\partial p}\right)^2\right], \quad
   \tilde{F}_i^{(m)} = 0.65\,\tilde{F}_i^{(m-1)} + 0.35\,\operatorname{clip}\!\left(\frac{F_i^{\text{curr}}}{\bar{F}_i^{\text{curr}}}, 10\right).
   \label{eq:fisher_ema}
 \end{equation}
-Crucially, because $\mathcal{L}_{\delta}(\hat{Y}_i^{\mathcal{B}}, Y_i^{\mathcal{B}})$ backpropagates end-to-end through \emph{both} $\theta_i$ and local head $\phi_i$, tiny replay anchors the personalized output decoder against seasonal forgetting while EWC stabilizes shared backbone features.
+Crucially, $\tilde{F}_i^{\phi}$ never leaves the smart meter, incurring \textbf{0~KB of additional P2P communication} while preventing local-head catastrophic forgetting even when $|B| = 0$ (zero historical data retained).
 
 \paragraph{Fisher-Guided Similarity-Weighted P2P Gossip.}
-After $E_{\text{loc}}$ local epochs in round $r$, meters exchange only $\theta_i$ with neighbors $j \in \mathcal{N}(i)$ (plus $\tilde{F}_i$ once per season upon phase transition). Let $\Delta\theta_i = \theta_i - \theta_i^{\text{prev}}$. With self-retention $w_{ii} = \alpha_{\text{self}} = 0.5$, meter $i$ computes similarity-gated peer weights:
+After $E_{\text{loc}}$ local epochs in round $r$, meters exchange only $\theta_i$ with neighbors $j \in \mathcal{N}(i)$ (plus $\tilde{F}_i^{\theta}$ once per season upon phase transition). Let $\Delta\theta_i = \theta_i - \theta_i^{\text{prev}}$. With self-retention $w_{ii} = \alpha_{\text{self}} = 0.5$, meter $i$ computes similarity-gated peer weights:
 \begin{equation}
   w_{ij} = (1 - \alpha_{\text{self}})\,\frac{A_{ij}\exp\!\left(\tau \cos(\Delta\theta_i, \Delta\theta_j)\right)}{\sum_{u \in \mathcal{N}(i)} A_{iu}\exp\!\left(\tau \cos(\Delta\theta_i, \Delta\theta_u)\right)},
   \label{eq:sim_weights}
 \end{equation}
 and consolidates each backbone coordinate $k$ weighted by diagonal Fisher importance:
 \begin{equation}
-  \theta_{i,k} \leftarrow \frac{w_{ii}\,(1 + \beta \tilde{F}_{i,k})\,\theta_{i,k} + \sum_{j \in \mathcal{N}(i)} w_{ij}\,(1 + \beta \tilde{F}_{j,k})\,\theta_{j,k}}{w_{ii}\,(1 + \beta \tilde{F}_{i,k}) + \sum_{j \in \mathcal{N}(i)} w_{ij}\,(1 + \beta \tilde{F}_{j,k}) + \epsilon}.
+  \theta_{i,k} \leftarrow \frac{w_{ii}\,(1 + \beta \tilde{F}_{i,k}^{\theta})\,\theta_{i,k} + \sum_{j \in \mathcal{N}(i)} w_{ij}\,(1 + \beta \tilde{F}_{j,k}^{\theta})\,\theta_{j,k}}{w_{ii}\,(1 + \beta \tilde{F}_{i,k}^{\theta}) + \sum_{j \in \mathcal{N}(i)} w_{ij}\,(1 + \beta \tilde{F}_{j,k}^{\theta}) + \epsilon}.
   \label{eq:fisher_gossip}
 \end{equation}
-Because $\tilde{F}_i$ updates once per season across $R = 4$ gossip rounds, the amortized FP16 message size is $1.25 \times 138.4 = 173.0\text{ KB}$ per round ($11\times$ lighter than original \texttt{PatchTST}). Algorithm~\ref{alg:decopatch} summarizes the full loop.
+Because $\tilde{F}_i^{\theta}$ updates once per season across $R = 4$ gossip rounds, the amortized FP16 message size is $1.25 \times 138.4 = 173.0\text{ KB}$ per round ($11\times$ lighter than original \texttt{PatchTST}). Algorithm~\ref{alg:decopatch} summarizes the full loop.
 
 \begin{algorithm}[t]
-\caption{DeCo-PatchTST: Decoupled DFCL with Continual Consolidation}
+\caption{DeCo-PatchTST: Decoupled DFCL with Dual-Scope Consolidation}
 \label{alg:decopatch}
 \begin{algorithmic}[1]
-\Require Connected P2P graph $\mathcal{G}=(\mathcal{V},\mathcal{E},A)$, $K=8$ seasonal streams $\{\mathcal{D}_i^{(m)}\}$, rounds $R$, local epochs $E_{\text{loc}}$, $(\lambda_{\text{ewc}}, \lambda_{\text{rep}}, \tau, \beta)$.
-\State Initialize identical $(\theta_i, \phi_i)$ on each meter $i \in \mathcal{V}$; set $\mathcal{B}_i \gets \emptyset$, $\tilde{F}_i \gets \mathbf{0}$.
+\Require Connected P2P graph $\mathcal{G}=(\mathcal{V},\mathcal{E},A)$, $K=8$ seasonal streams $\{\mathcal{D}_i^{(m)}\}$, rounds $R$, local epochs $E_{\text{loc}}$, $(\lambda_{\text{ewc}}, \lambda_{\text{head}}, \lambda_{\text{rep}}, \tau, \beta)$.
+\State Initialize identical $(\theta_i, \phi_i)$ on each meter $i \in \mathcal{V}$; set $\mathcal{B}_i \gets \emptyset$, $\tilde{F}_i^{\theta}, \tilde{F}_i^{\phi} \gets \mathbf{0}$.
 \For{season $m = 0, \dots, K-1$}
   \If{$m > 0$}
     \State Evaluate zero-shot \texttt{reentry} error on first 2 weeks of $\mathcal{S}_m$.
@@ -212,16 +213,16 @@ Because $\tilde{F}_i$ updates once per season across $R = 4$ gossip rounds, the 
     \State Save $\theta_i^{\text{prev}} \gets \theta_i$ for all $i \in \mathcal{V}$.
     \For{each meter $i \in \mathcal{V}$ in parallel}
       \State Update $(\theta_i, \phi_i)$ for $E_{\text{loc}}$ epochs via Eq.~\eqref{eq:local_loss} (AdamW).
-      \State Send $\theta_i$ (and $\tilde{F}_i$ on $r=1$ if $m>0$) to peers $j \in \mathcal{N}(i)$.
+      \State Send $\theta_i$ (and $\tilde{F}_i^{\theta}$ on $r=1$ if $m>0$) to peers $j \in \mathcal{N}(i)$.
     \EndFor
     \For{each meter $i \in \mathcal{V}$ in parallel}
       \State Compute similarity weights $w_{ij}$ via Eq.~\eqref{eq:sim_weights}.
-      \State Consolidate $\theta_i$ via Eq.~\eqref{eq:fisher_gossip}; keep $\phi_i$ on-device.
+      \State Consolidate $\theta_i$ via Eq.~\eqref{eq:fisher_gossip}; keep $\phi_i$ and $\tilde{F}_i^{\phi}$ on-device.
     \EndFor
   \EndFor
   \For{each meter $i \in \mathcal{V}$ in parallel}
-    \State Add 2 representative windows from $\mathcal{D}_i^{(m)}$ to on-device $\mathcal{B}_i$ ($|\mathcal{B}_i| \le 12$).
-    \State Update normalized Fisher $\tilde{F}_i$ via Eq.~\eqref{eq:fisher_ema}; anchor $\theta_i^* \gets \theta_i$.
+    \State Update optional on-device $\mathcal{B}_i$ ($|\mathcal{B}_i| \le |B|$).
+    \State Update $(\tilde{F}_i^{\theta}, \tilde{F}_i^{\phi})$ via Eq.~\eqref{eq:fisher_ema}; anchor $(\theta_i^*, \phi_i^*) \gets (\theta_i, \phi_i)$.
   \EndFor
   \State Record non-overlapping and rolling-origin test rows $R_{m,0..K-1}$.
 \EndFor
@@ -261,13 +262,14 @@ Ausgrid (AU) & 60 (20$\times$3 NSW Regions) & 2011-06-01 -- 2013-05-31 & 3 (GC, 
 Short missing spans ($\le 2\text{ h}$) use linear interpolation; medium spans ($2$--$24\text{ h}$) copy prior-day/week values. Physics bounds clip negative noise on consumption/\texttt{GG}, zero nighttime \texttt{GG} (21:00--04:00), and cap consumption at $10.0\text{ kWh}/30\text{ min}$ and PV at $1.15 \times 0.5 \times \text{kWp}$. Each season ($90$--$92$ days) splits chronologically into strictly disjoint spans: \texttt{Train} (first 55--56 days $\rightarrow$ 42--44 daily windows, $\text{stride}=48$), \texttt{Val} (14 days $\rightarrow$ 1 week), and \texttt{Test} (final 21--22 days $\rightarrow$ 2 non-overlapping weeks at $\text{stride}=336$ and 8 dense rolling-origin weeks at $\text{stride}=48$, totaling $2,880$ London and $3,840$ Ausgrid cohort test weeks). London connects $k=5$ same-ACORN peers plus 1 cross-ACORN bridge ($|E|=201, \lambda_2 = 1.339$); Ausgrid constructs a symmetrized GPS Haversine $k=6$ nearest-neighbor graph ($\sigma = 10\text{ km}, |E|=244$, median edge $6.46\text{ km}, \lambda_2 = 0.033$).
 
 \subsection{Baselines, Statistical Testing, and Implementation}
-We evaluate across three structured studies:
+We evaluate across four structured studies on NVIDIA T4 GPUs:
 \begin{enumerate}
-  \item \textbf{Axis A (5-Seed Architecture Benchmark):} \texttt{SeasonalNaive}, centralized \texttt{LightGBM}~\cite{ke2017lightgbm}, \texttt{DLinear}~\cite{zeng2023dlinear}, \texttt{DirectLSTM}~\cite{hochreiter1997lstm}, \texttt{PatchTSTOriginal}~\cite{nie2023patchtst}, and \texttt{DeCoPatchTST} evaluated over 5 seeds $\{42, 100, 2027, 7, 123\}$ (25 epochs/season, AdamW, cosine LR).
-  \item \textbf{Axis B (3-Seed 7-Paradigm DFCL Comparison):} Using identical \texttt{DeCoPatchTST} across all meters over 3 seeds $\{42, 100, 2027\}$ ($R=4$ rounds, $E_{\text{loc}}=4$ epochs/round, $\text{lr}=2\times 10^{-3}$ in $S_0$ and $1.3\times 10^{-3}$ thereafter): \texttt{Local\_Static}, \texttt{Local\_Naive\_CL}, \texttt{Centralized\_FedAvg}~\cite{mcmahan2017fedavg}, \texttt{Standard\_Gossip}, \texttt{Decoupled\_Gossip}, \texttt{DeCo-PatchTST (Ours)} ($\lambda_{\text{ewc}}=0.15, \lambda_{\text{rep}}=0.35, \beta=1.5, \tau=2.0$), and \texttt{Joint\_Offline\_Oracle}.
-  \item \textbf{7-Variant Component Isolation Ablation (3 Seeds):} Starting from a matched-degree connected random graph (\texttt{V1}, exact same $|E|$), we add Domain Graph (\texttt{V2}), Cosine Gossip (\texttt{V3}), Local EWC only (\texttt{V4}), Replay-Free Fisher-Gossip (\texttt{V5}), Tiny Replay only (\texttt{V6}), and Full Integration (\texttt{V7}).
+  \item \textbf{Axis A (5-Seed Architecture Benchmark):} \texttt{SeasonalNaive}, centralized \texttt{LightGBM}~\cite{ke2017lightgbm}, \texttt{DLinear}~\cite{zeng2023dlinear}, \texttt{DirectLSTM}~\cite{hochreiter1997lstm}, \texttt{PatchTSTOriginal}~\cite{nie2023patchtst}, \texttt{iTransformer}~\cite{liu2024itransformer}, \texttt{TSMixer}~\cite{chen2023tsmixer}, \texttt{DeCoPatchTST}, and \texttt{DeCoPatchTST+ReLU} (on PV \texttt{GG}) over 5 seeds $\{42, 100, 2027, 7, 123\}$ (25 epochs/season, AdamW, cosine LR).
+  \item \textbf{Axis B (3-Seed 9-Paradigm DFCL Benchmark):} Using identical \texttt{DeCoPatchTST} across all meters over 3 seeds $\{42, 100, 2027\}$ ($R=4$ rounds, $E_{\text{loc}}=4$ epochs/round, $\text{lr}=2\times 10^{-3}$ in $S_0$ and $1.3\times 10^{-3}$ thereafter): \texttt{Local\_Static}, \texttt{Local\_Naive\_CL}, \texttt{Centralized\_FedAvg}~\cite{mcmahan2017fedavg}, \texttt{Centralized\_FedProx} ($\mu=0.01$)~\cite{li2020fedprox}, \texttt{Centralized\_FedAvg+CL} (server averaging equipped with identical full-model EWC + Tiny Replay), \texttt{Standard\_Gossip}, \texttt{Decoupled\_Gossip}, \texttt{DeCo-PatchTST} ($\lambda_{\text{ewc}}=0.15, \lambda_{\text{rep}}=0.35, \beta=1.5, \tau=2.0$; plus \texttt{+ReLU} on \texttt{GG}), and \texttt{Joint\_Offline\_Oracle}.
+  \item \textbf{7-Variant Component Isolation Ablation (3 Seeds):} Starting from a matched-degree connected random graph (\texttt{V1}, exact same $|E|$), we sequentially isolate Domain Graph (\texttt{V2}), Cosine Gossip (\texttt{V3}), Local Backbone EWC (\texttt{V4}), Replay-Free Fisher-Gossip (\texttt{V5}), Tiny Replay only (\texttt{V6}), and Full Integration (\texttt{V7}).
+  \item \textbf{Dual-Scope EWC \& Replay Budget Sweep (3 Seeds):} Evaluates adding on-device local-head EWC ($\lambda_{\text{head}} > 0$, $0\text{ KB}$ extra communication) across strict zero-replay ($|B|=0$), tight 1-year cycle ($|B|\le 4, 16.5\text{ KB}$), and full ($|B|\le 12, 49.5\text{ KB}$) regimes on London and Ausgrid \texttt{GC}.
 \end{enumerate}
-All mean metrics report two-sided 95\% Student-$t$ confidence intervals across seeds, accompanied by two-sided \textbf{paired Wilcoxon signed-rank tests} on per-household 8-season MAE vectors across all $N=45$ (London) or $N=60$ (Ausgrid) meters on an NVIDIA T4 GPU.
+All mean metrics report two-sided 95\% Student-$t$ confidence intervals across seeds, accompanied by two-sided \textbf{multi-seed paired Wilcoxon signed-rank tests} on per-household 8-season MAE vectors across all $N=45$ (London) or $N=60$ (Ausgrid) meters.
 
 % ===========================================================================
 % SECTION 5: EXPERIMENTAL RESULTS AND ANALYSIS
@@ -277,11 +279,11 @@ All mean metrics report two-sided 95\% Student-$t$ confidence intervals across s
 
 \subsection{Axis A: 5-Seed Architecture Efficiency and Pareto Frontier}
 \label{sec:res_axisA}
-Table~\ref{tab:axisA} and Fig.~\ref{fig:axisA} summarize 5-seed architecture results with paired Wilcoxon significance tests against \texttt{DeCoPatchTST}.
+Table~\ref{tab:axisA} and Fig.~\ref{fig:axisA} summarize 5-seed architecture results including recent SOTA models (\texttt{iTransformer}, \texttt{TSMixer}) and physical \texttt{ReLU} clamping on solar PV (\texttt{GG}).
 
 \begin{table*}[t]
 \centering
-\caption{Axis A --- Week-Ahead ($H=336$) Architecture Comparison Over 5 Seeds (Mean $\pm$ 95\% CI in kWh/30 min). Best P2P-capable neural model in bold; centralized \texttt{LightGBM} shown for reference. Paired Wilcoxon vs.\ \texttt{DeCoPatchTST} on 5-seed per-meter MAE across $N$ meters: $^{***}p<0.001$, $^{**}p<0.01$, $^{\text{ns}}p\ge 0.05$.}
+\caption{Axis A --- Week-Ahead ($H=336$) Architecture Comparison Over 5 Seeds (Mean $\pm$ 95\% CI in kWh/30 min). Two-sided paired Wilcoxon vs.\ unconstrained \texttt{DeCoPatchTST} on 5-seed per-meter MAE across $N$ meters: $^{***}p<0.001$, $^{**}p<0.01$, $^{\text{ns}}p\ge 0.05$. On PV \texttt{GG}, zero-parameter physical \texttt{ReLU} (\texttt{DeCoPatchTST+ReLU}) cuts sMAPE from 115.3\% to 33.7\% and achieves the lowest MAE overall.}
 \label{tab:axisA}
 \resizebox{\textwidth}{!}{%
 \begin{tabular}{lcc|cc|cc|cc|cc}
@@ -291,32 +293,39 @@ Table~\ref{tab:axisA} and Fig.~\ref{fig:axisA} summarize 5-seed architecture res
 \midrule
 Seasonal Naive ($y_{t-336}$) & 0 & 0.0 & 0.1399 & 0.00 & 0.1801 & 0.00 & 0.0688 & 0.00 & 0.2213 & 0.00 \\
 LightGBM (Centralized)$^\dagger$ & Trees & N/A & $0.1149 \pm 0.0001^{\text{ns}}$ & +17.89 & $0.1559 \pm 0.0004^{\text{ns}}$ & +13.42 & $0.0616 \pm 0.0003^{***}$ & +10.41 & $0.1859 \pm 0.0003^{\text{ns}}$ & +15.99 \\
-DLinear (+RevIN) & 226.5K & 442.3 & $0.1256 \pm 0.0001^{***}$ & +10.21 & $0.1633 \pm 0.0001^{***}$ & +9.35 & $\mathbf{0.0659 \pm 0.0008^{**}}$ & \textbf{+4.26} & $0.1934 \pm 0.0004^{***}$ & +12.60 \\
+DLinear (+RevIN) & 226.5K & 442.3 & $0.1256 \pm 0.0001^{***}$ & +10.21 & $0.1633 \pm 0.0001^{***}$ & +9.35 & $0.0659 \pm 0.0008^{**}$ & +4.26 & $0.1934 \pm 0.0004^{***}$ & +12.60 \\
 DirectLSTM (2L, $h=64$) & 73.6K & 143.7 & $0.1168 \pm 0.0001^{***}$ & +16.53 & $0.1622 \pm 0.0005^{***}$ & +9.95 & $0.0703 \pm 0.0007^{***}$ & -2.15 & $0.1986 \pm 0.0005^{***}$ & +10.27 \\
 PatchTST (Original) & 974.2K & 1902.8 & $0.1253 \pm 0.0009^{***}$ & +10.46 & $0.1637 \pm 0.0013^{***}$ & +9.13 & $0.0687 \pm 0.0016^{***}$ & +0.21 & $0.2005 \pm 0.0016^{***}$ & +9.42 \\
+iTransformer (ICLR'24) & 351.7K & 686.9 & $0.1150 \pm 0.0005^{\text{ns}}$ & +17.80 & $0.1539 \pm 0.0005^{\text{ns}}$ & +14.57 & $0.0680 \pm 0.0006^{***}$ & +1.22 & $0.1880 \pm 0.0009^{\text{ns}}$ & +15.05 \\
+TSMixer (TMLR'23) & 375.3K & 733.0 & $0.1134 \pm 0.0002^{***}$ & +18.96 & $0.1522 \pm 0.0009^{**}$ & +15.48 & $0.0687 \pm 0.0012^{***}$ & +0.16 & $0.1862 \pm 0.0011^{***}$ & +15.89 \\
 \midrule
 \textbf{DeCoPatchTST (Ours)} & \textbf{77.3K} & \textbf{138.4} & $\mathbf{0.1146 \pm 0.0002}$ & \textbf{+18.08} & $\mathbf{0.1544 \pm 0.0009}$ & \textbf{+14.27} & $0.0668 \pm 0.0007$ & +2.91 & $\mathbf{0.1886 \pm 0.0013}$ & \textbf{+14.80} \\
+\textbf{DeCoPatchTST + ReLU (PV)} & \textbf{77.3K} & \textbf{138.4} & --- & --- & --- & --- & $\mathbf{0.0608 \pm 0.0005^{***}}$ & \textbf{+11.57} & --- & --- \\
 \bottomrule
-\multicolumn{11}{l}{\footnotesize $^\dagger$LightGBM is a centralized tree ensemble incapable of P2P parameter gossip. \texttt{DeCoPatchTST} is statistically comparable to LightGBM on Load/GC/Net ($p>0.10$) while beating all deep baselines on residential loads ($p<0.001$).}
+\multicolumn{11}{l}{\footnotesize $^\dagger$LightGBM is centralized and cannot perform P2P gossip. \texttt{DeCoPatchTST} matches centralized LightGBM ($p>0.10$) and \texttt{iTransformer} ($p>0.08$, $5.0\times$ larger) on residential loads while defining the low-bandwidth Pareto frontier ($138.4\text{ KB}$).}
 \end{tabular}}
 \end{table*}
 
 \begin{figure*}[t]
   \centering
-  \includegraphics[width=0.96\textwidth]{figures/fig1_architecture_pareto.pdf}
-  \caption{5-Seed Axis A evaluation across all four week-ahead ($H=336$) benchmarks: (a)~Forecast Skill Score vs.\ \texttt{SeasonalNaive}; (b)~Communication--Accuracy Pareto frontier showing \texttt{DeCoPatchTST} achieving \textbf{13.7$\times$ smaller P2P messages} and \textbf{+5.2\% higher mean Skill} than original \texttt{PatchTST}.}
+  \includegraphics[width=0.98\textwidth]{figures/fig1_architecture_pareto.pdf}
+  \caption{5-Seed Axis A evaluation across all four week-ahead ($H=336$) benchmarks: (a)~Forecast Skill Score vs.\ \texttt{SeasonalNaive} (hatched bar shows zero-parameter \texttt{+ReLU} on PV \texttt{GG}); (b)~Communication--Accuracy Pareto frontier showing \texttt{DeCoPatchTST} achieving \textbf{13.7$\times$ smaller P2P messages} than original \texttt{PatchTST} and \textbf{5.0--5.3$\times$ smaller} than \texttt{iTransformer}/\texttt{TSMixer}.}
   \label{fig:axisA}
 \end{figure*}
 
-Across all 5 seeds, \texttt{DeCoPatchTST} significantly outperforms every neural baseline on all three residential load tasks ($p < 0.001$ vs.\ \texttt{DLinear}, \texttt{DirectLSTM}, and \texttt{PatchTSTOriginal} across London, Ausgrid \texttt{GC}, and \texttt{Net\_Load}). Relative to \texttt{PatchTSTOriginal}, structural head factorization cuts MAE by \textbf{8.5\%} on London ($0.1253 \rightarrow 0.1146$, $p = 1.7\times 10^{-13}$) and \textbf{5.9\%} on \texttt{Net\_Load} ($0.2005 \rightarrow 0.1886$, $p = 1.2\times 10^{-8}$) while compressing P2P messages by \textbf{13.7$\times$} ($1,902.8 \rightarrow 138.4\text{ KB}$). On zero-inflated rooftop PV \texttt{GG}, \texttt{DeCoPatchTST} still beats \texttt{DirectLSTM} and \texttt{PatchTSTOriginal} ($p < 0.001$), whereas standalone \texttt{DLinear} ($0.0659$, $p = 0.0058$) and centralized \texttt{LightGBM} ($0.0616$, $p < 0.001$) achieve lower standalone single-season MAE before collaborative DFCL is enabled (in Axis~B, collaborative \texttt{DeCo-PatchTST} lowers \texttt{GG} MAE further to $0.0636$). Compared against centralized \texttt{LightGBM}, paired Wilcoxon tests confirm \emph{statistical parity} on London ($p = 0.737$), Ausgrid \texttt{GC} ($p = 0.105$), and \texttt{Net\_Load} ($p = 0.139$). Thus, \texttt{DeCoPatchTST} matches centralized tree accuracy on residential loads while uniquely enabling serverless P2P learning and strictly dominating neural baselines on the communication--accuracy Pareto frontier (Fig.~\ref{fig:axisA}(b)).
+Across all 5 seeds, \texttt{DeCoPatchTST} significantly outperforms \texttt{DLinear}, \texttt{DirectLSTM}, and \texttt{PatchTSTOriginal} on all three residential load tasks ($p < 0.001$ across London, Ausgrid \texttt{GC}, and \texttt{Net\_Load}). Relative to \texttt{PatchTSTOriginal}, structural head factorization cuts MAE by \textbf{8.5\%} on London ($0.1253 \rightarrow 0.1146$, $p = 1.7\times 10^{-13}$) and \textbf{5.9\%} on \texttt{Net\_Load} ($0.2005 \rightarrow 0.1886$, $p = 1.2\times 10^{-8}$) while compressing P2P messages by \textbf{13.7$\times$} ($1,902.8 \rightarrow 138.4\text{ KB}$). Against recent heavy SOTA models:
+\begin{itemize}
+  \item \textbf{Parity with \texttt{iTransformer} and Centralized \texttt{LightGBM} at $5\times$ Lower Bandwidth:} Paired Wilcoxon tests confirm statistical parity between \texttt{DeCoPatchTST} ($138.4\text{ KB}$) and \texttt{iTransformer} ($686.9\text{ KB}$, $5.0\times$ larger) on London ($p = 0.287$), Ausgrid \texttt{GC} ($p = 0.601$), and \texttt{Net\_Load} ($p = 0.085$), as well as centralized \texttt{LightGBM} ($p = 0.737, 0.105, 0.139$). While \texttt{TSMixer} ($733.0\text{ KB}$, $5.3\times$ larger) edges slightly lower on standalone pooled loads ($0.1134, 0.1522, 0.1862$; $p < 0.003$), \texttt{DeCoPatchTST} significantly beats \emph{both} \texttt{iTransformer} ($p = 4.5\times 10^{-5}$) and \texttt{TSMixer} ($p = 3.1\times 10^{-10}$) on PV \texttt{GG} while strictly defining the sub-150~KB edge Pareto frontier (Fig.~\ref{fig:axisA}(b)).
+  \item \textbf{Physical Non-Negativity Resolves Zero-Inflated PV Error:} Applying zero-parameter \texttt{ReLU} clamping on \texttt{Ausgrid\_GG} drops 5-seed MAE from $0.0668 \rightarrow \mathbf{0.0608 \pm 0.0005}$ ($p = 1.6\times 10^{-11}$, lifting Skill from $+2.91\% \rightarrow \mathbf{+11.57\%}$ and outperforming every baseline including centralized \texttt{LightGBM} $0.0616$), while cutting nighttime-inflated \texttt{sMAPE} from $115.30\%$ down to $\mathbf{33.67\%}$.
+\end{itemize}
 
-\subsection{Axis B: 3-Seed DFCL Comparison and Rolling-Origin Verification}
+\subsection{Axis B: Full 3-Seed DFCL Benchmark and Fair Centralized CL Comparison}
 \label{sec:res_axisB}
-Table~\ref{tab:axisB} reports 3-seed (\texttt{42, 100, 2027}) DFCL results under both non-overlapping (\texttt{AVG $\pm$ CI}) and dense rolling-origin (\texttt{Roll48}) test protocols. Figs.~\ref{fig:heatmaps} and~\ref{fig:retention} illustrate the $8\times 8$ forgetting matrices and multi-year error trajectories.
+Table~\ref{tab:axisB} reports complete 3-seed (\texttt{42, 100, 2027}) DFCL results across all 9 paradigms---now aggregating all 3 seeds for \emph{both} non-overlapping \texttt{AVG $\pm$ CI} and dense rolling-origin \texttt{Roll48} as well as 3-seed paired Wilcoxon tests. Figs.~\ref{fig:heatmaps} and~\ref{fig:retention} illustrate the $8\times 8$ forgetting matrices and multi-year error trajectories.
 
 \begin{table*}[t]
 \centering
-\caption{Axis B --- 8-Season (2-Year) DFCL Comparison on Identical DeCoPatchTST Architecture. \texttt{AVG $\pm$ CI} and \texttt{BWT} aggregate 3 seeds (\texttt{42, 100, 2027}); \texttt{Roll48} reports dense rolling-origin test MAE (\texttt{stride=48}, 8 windows/season/meter) and paired Wilcoxon tests vs.\ Proposed across $N$ meters on seed \texttt{2027}: $^{***}p<0.001$, $^{**}p<0.01$, $^{*}p<0.05$, $^{\text{ns}}p\ge 0.05$.}
+\caption{Axis B --- 8-Season (2-Year) DFCL Comparison Over All 3 Seeds (\texttt{42, 100, 2027}) on Identical DeCoPatchTST Architecture. Both \texttt{AVG $\pm$ CI} and dense rolling-origin \texttt{Roll48} (\texttt{stride=48}, 8 windows/season/meter) aggregate all 3 seeds, with 3-seed paired Wilcoxon vs.\ \texttt{DeCo-PatchTST} on \texttt{Roll48}: $^{***}p<0.001$, $^{**}p<0.01$, $^{*}p<0.05$, $^{\text{ns}}p\ge 0.05$.}
 \label{tab:axisB}
 \resizebox{\textwidth}{!}{%
 \begin{tabular}{lc|ccc|ccc|ccc|ccc}
@@ -324,15 +333,18 @@ Table~\ref{tab:axisB} reports 3-seed (\texttt{42, 100, 2027}) DFCL results under
 \multirow{2}{*}{\textbf{Paradigm}} & \textbf{Msg} & \multicolumn{3}{c|}{\textbf{London (Load)}} & \multicolumn{3}{c|}{\textbf{Ausgrid (GC)}} & \multicolumn{3}{c|}{\textbf{Ausgrid (PV GG)}} & \multicolumn{3}{c}{\textbf{Ausgrid (Net Load)}} \\
  & \textbf{(KB)} & \textbf{AVG $\pm$ CI} & \textbf{BWT} & \textbf{Roll48} & \textbf{AVG $\pm$ CI} & \textbf{BWT} & \textbf{Roll48} & \textbf{AVG $\pm$ CI} & \textbf{BWT} & \textbf{Roll48} & \textbf{AVG $\pm$ CI} & \textbf{BWT} & \textbf{Roll48} \\
 \midrule
-Local Static (LB-1) & 0.0 & $0.1240\pm0.0013$ & +0.0000 & $0.1253^{***}$ & $0.1740\pm0.0018$ & +0.0000 & $0.1733^{***}$ & $0.0802\pm0.0038$ & +0.0000 & $0.0809^{***}$ & $0.2251\pm0.0016$ & +0.0000 & $0.2246^{***}$ \\
-Local Naive CL (LB-2) & 0.0 & $0.1201\pm0.0020$ & -0.0038 & $0.1220^{**}$ & $0.1657\pm0.0020$ & -0.0074 & $0.1646^{***}$ & $0.0681\pm0.0008$ & +0.0029 & $0.0690^{***}$ & $0.2019\pm0.0033$ & -0.0048 & $0.2032^{***}$ \\
-Centralized FedAvg & 151.1 & $0.1202\pm0.0032$ & -0.0008 & $0.1202^{\text{ns}}$ & $0.1718\pm0.0043$ & +0.0003 & $0.1699^{*}$ & $0.0681\pm0.0015$ & +0.0041 & $0.0705^{***}$ & $0.2065\pm0.0073$ & +0.0069 & $0.2055^{*}$ \\
-Standard Gossip (All) & 151.1 & $0.1195\pm0.0038$ & -0.0039 & $0.1195^{\text{ns}}$ & $0.1641\pm0.0038$ & -0.0051 & $0.1616^{\text{ns}}$ & $0.0667\pm0.0021$ & +0.0030 & $0.0686^{***}$ & $0.1980\pm0.0013$ & -0.0003 & $0.1976^{\text{ns}}$ \\
-Decoupled Gossip & 138.4 & $0.1199\pm0.0020$ & -0.0046 & $0.1211^{**}$ & $0.1646\pm0.0028$ & -0.0082 & $0.1622^{***}$ & $0.0672\pm0.0025$ & +0.0031 & $0.0693^{***}$ & $0.1972\pm0.0039$ & -0.0021 & $0.1969^{**}$ \\
+Local Static (LB-1) & 0.0 & $0.1240\pm0.0013$ & +0.0000 & $0.1249^{***}$ & $0.1740\pm0.0018$ & +0.0000 & $0.1726^{***}$ & $0.0802\pm0.0038$ & +0.0000 & $0.0811^{***}$ & $0.2251\pm0.0016$ & +0.0000 & $0.2238^{***}$ \\
+Local Naive CL (LB-2) & 0.0 & $0.1201\pm0.0020$ & -0.0038 & $0.1211^{***}$ & $0.1657\pm0.0020$ & -0.0074 & $0.1649^{***}$ & $0.0681\pm0.0008$ & +0.0029 & $0.0690^{***}$ & $0.2019\pm0.0033$ & -0.0048 & $0.2018^{***}$ \\
+Centralized FedAvg & 151.1 & $0.1202\pm0.0032$ & -0.0008 & $0.1212^{*}$ & $0.1718\pm0.0043$ & +0.0003 & $0.1708^{*}$ & $0.0681\pm0.0015$ & +0.0041 & $0.0698^{***}$ & $0.2065\pm0.0073$ & +0.0069 & $0.2058^{**}$ \\
+Centralized FedProx ($\mu=0.01$) & 151.1 & $0.1211\pm0.0002$ & -0.0009 & $0.1221^{*}$ & $0.1727\pm0.0029$ & +0.0008 & $0.1716^{**}$ & $0.0693\pm0.0011$ & +0.0033 & $0.0709^{***}$ & $0.2088\pm0.0187$ & +0.0060 & $0.2080^{***}$ \\
+Centralized FedAvg+CL (EWC+Rep) & 151.1 & $0.1185\pm0.0031$ & -0.0001 & $0.1196^{\text{ns}}$ & $0.1683\pm0.0059$ & +0.0038 & $0.1674^{\text{ns}}$ & $0.0651\pm0.0014$ & +0.0042 & $0.0662^{\text{ns}}$ & $0.2011\pm0.0089$ & +0.0085 & $0.2002^{\text{ns}}$ \\
+Standard Gossip (All) & 151.1 & $0.1195\pm0.0038$ & -0.0039 & $0.1203^{*}$ & $0.1641\pm0.0038$ & -0.0051 & $0.1631^{*}$ & $0.0667\pm0.0021$ & +0.0030 & $0.0681^{***}$ & $0.1980\pm0.0013$ & -0.0003 & $0.1973^{\text{ns}}$ \\
+Decoupled Gossip & 138.4 & $0.1199\pm0.0020$ & -0.0046 & $0.1208^{***}$ & $0.1646\pm0.0028$ & -0.0082 & $0.1637^{***}$ & $0.0672\pm0.0025$ & +0.0031 & $0.0685^{***}$ & $0.1972\pm0.0039$ & -0.0021 & $0.1971^{***}$ \\
 \midrule
-\textbf{DeCo-PatchTST (Ours)} & 173.0 & $\mathbf{0.1175\pm0.0015}$ & \textbf{-0.0011} & $\mathbf{0.1193}$ & $\mathbf{0.1568\pm0.0018}$ & \textbf{+0.0028} & $\mathbf{0.1556}$ & $\mathbf{0.0636\pm0.0012}$ & \textbf{+0.0038} & $\mathbf{0.0643}$ & $\mathbf{0.1900\pm0.0032}$ & \textbf{+0.0050} & $\mathbf{0.1913}$ \\
+\textbf{DeCo-PatchTST (Ours)} & 173.0 & $\mathbf{0.1175\pm0.0015}$ & \textbf{-0.0011} & $\mathbf{0.1187}$ & $\mathbf{0.1568\pm0.0018}$ & \textbf{+0.0028} & $\mathbf{0.1563}$ & $\mathbf{0.0636\pm0.0012}$ & \textbf{+0.0038} & $\mathbf{0.0645}$ & $\mathbf{0.1900\pm0.0032}$ & \textbf{+0.0050} & $\mathbf{0.1900}$ \\
+\textbf{DeCo-PatchTST + ReLU (PV)} & 173.0 & --- & --- & --- & --- & --- & --- & $\mathbf{0.0599\pm0.0007}$ & \textbf{+0.0018} & $\mathbf{0.0605^{***}}$ & --- & --- & --- \\
 \midrule
-Joint Offline Oracle (UB) & 0.0 & $0.1204\pm0.0013$ & -0.0012 & $0.1211^{*}$ & $0.1597\pm0.0003$ & +0.0036 & $0.1581^{*}$ & $0.0644\pm0.0021$ & +0.0026 & $0.0651^{*}$ & $0.1935\pm0.0020$ & +0.0036 & $0.1938^{*}$ \\
+Joint Offline Oracle (UB) & 0.0 & $0.1204\pm0.0013$ & -0.0012 & $0.1218^{**}$ & $0.1597\pm0.0003$ & +0.0036 & $0.1585^{**}$ & $0.0644\pm0.0021$ & +0.0026 & $0.0661^{***}$ & $0.1935\pm0.0020$ & +0.0036 & $0.1936^{***}$ \\
 \bottomrule
 \end{tabular}}
 \end{table*}
@@ -351,19 +363,20 @@ Joint Offline Oracle (UB) & 0.0 & $0.1204\pm0.0013$ & -0.0012 & $0.1211^{*}$ & $
   \label{fig:retention}
 \end{figure*}
 
-Across all four benchmarks and both evaluation granularities, \texttt{DeCo-PatchTST} achieves the lowest 3-seed MAE:
+Across all four benchmarks and both 3-seed evaluation granularities (\texttt{stride=336} and \texttt{Roll48}), \texttt{DeCo-PatchTST} achieves the lowest MAE:
 \begin{itemize}
-  \item \textbf{Consistent Gains Over Static, Naive CL, Decoupled Gossip, and Centralized FedAvg:} \texttt{DeCo-PatchTST} outperforms \texttt{Local\_Static}, \texttt{Local\_Naive\_CL}, and \texttt{Decoupled\_Gossip} with high significance across all 4/4 tasks on both \texttt{stride=336} and \texttt{Roll48} ($p < 0.008$). Against \texttt{Centralized\_FedAvg}, it reduces 3-seed MAE by \textbf{8.8\%} on Ausgrid \texttt{GC} ($p = 0.015$), \textbf{6.5\%} on \texttt{GG} ($p < 10^{-9}$), and \textbf{8.0\%} on \texttt{Net\_Load} ($p = 0.026$) without any central server. On single-seed \texttt{Roll48}, differences against \texttt{Centralized\_FedAvg} on London ($p = 0.538$) and \texttt{Standard\_Gossip} on London/\texttt{GC}/\texttt{Net\_Load} ($p > 0.10$) are not statistically significant despite lower 3-seed means ($0.1175$ vs.\ $0.1202$/$0.1195$ on London) and markedly stronger BWT.
-  \item \textbf{Anti-Forgetting and Surpassing the Local Oracle:} \texttt{DeCo-PatchTST} cuts London forgetting by $3.4\times$ ($\text{BWT}: -0.0038 \rightarrow -0.0011$) and flips Ausgrid BWT strongly positive ($+0.0028$ on \texttt{GC}, $+0.0038$ on \texttt{GG}, $+0.0050$ on \texttt{Net\_Load}). Notably, on dense rolling-origin \texttt{Roll48}, it statistically significantly beats even \texttt{Joint\_Offline\_Oracle} on \textbf{all 4/4 tasks} ($p = 0.044, 0.025, 0.013, 0.011$), demonstrating that combining spatial peer collaboration with temporal memory overcomes per-meter data scarcity.
+  \item \textbf{Significant Gains Over Static, Naive CL, FedAvg, FedProx, and Gossip Baselines:} Over 3 seeds, \texttt{DeCo-PatchTST} significantly beats \texttt{Local\_Static}, \texttt{Local\_Naive\_CL}, \texttt{Centralized\_FedAvg}, \texttt{Centralized\_FedProx}, and \texttt{Decoupled\_Gossip} on \textbf{all 4/4 tasks} under both \texttt{stride=336} and \texttt{Roll48} ($p < 0.034$ for \texttt{FedAvg}, $p < 0.022$ for \texttt{FedProx}, $p < 10^{-3}$ for \texttt{Decoupled\_Gossip}). It also significantly beats \texttt{Standard\_Gossip} on 4/4 tasks under \texttt{stride=336} ($p \le 0.033$) and 3/4 tasks under \texttt{Roll48} ($p \le 0.015$, \texttt{Net\_Load} $p = 0.096$).
+  \item \textbf{Advantage Over Fair Server-Coordinated \texttt{FedAvg+CL}:} Even when centralized \texttt{FedAvg} is endowed with identical full-model EWC and Tiny Replay (\texttt{Centralized\_FedAvg+CL}), serverless \texttt{DeCo-PatchTST} achieves lower 3-seed MAE and \texttt{Roll48} MAE across all 4/4 tasks---cutting cohort MAE by \textbf{6.8\%} on Ausgrid \texttt{GC} ($0.1568$ vs.\ $0.1683$, $p = 0.051$) and \textbf{5.5\%} on \texttt{Net\_Load} ($0.1900$ vs.\ $0.2011$) while shrinking 95\% CIs by $2$--$3\times$ ($\pm 0.0018$ vs.\ $\pm 0.0059$ on \texttt{GC}). Because global server averaging favors median households while hurting high-variance prosumers, per-meter Wilcoxon tests against \texttt{FedAvg+CL} are mixed ($p = 0.051$--$0.516$), whereas cohort-level accuracy and cross-seed stability clearly favor decoupled P2P gossip.
+  \item \textbf{Surpassing Local Joint Oracle \& PV \texttt{ReLU} DFCL:} \texttt{DeCo-PatchTST} significantly outperforms even \texttt{Joint\_Offline\_Oracle} on \textbf{all 4/4 tasks} on both \texttt{stride=336} ($p \le 0.011$) and \texttt{Roll48} ($p \le 0.007$), cutting London forgetting $3.4\times$ ($\text{BWT}: -0.0038 \rightarrow -0.0011$) and flipping Ausgrid BWT strongly positive ($+0.0028, +0.0038, +0.0050$). Adding \texttt{ReLU} on PV \texttt{GG} further lowers 3-seed DFCL MAE to $\mathbf{0.0599 \pm 0.0007}$ (\texttt{Roll48} $0.0605$, $p = 1.6\times 10^{-11}$) and cuts \texttt{sMAPE} from $113.7\%$ to $\mathbf{34.8\%}$.
 \end{itemize}
 
-\subsection{7-Variant Component Isolation Ablation}
+\subsection{Component Isolation Ablation and Dual-Scope EWC Breakthrough}
 \label{sec:res_ablation}
-To verify each algorithmic module's isolated contribution rather than attributing gains collectively, Table~\ref{tab:comp_ablation} and Fig.~\ref{fig:ablation} report our 3-seed 7-variant ablation across London, Ausgrid \texttt{GC}, and Ausgrid \texttt{Net\_Load}:
+First, Table~\ref{tab:comp_ablation} and Fig.~\ref{fig:ablation} isolate each component of standard backbone-only consolidation (\texttt{V1}--\texttt{V7}) over 3 seeds. Second, Table~\ref{tab:dual_ewc} and Fig.~\ref{fig:dual_ewc} validate our \textbf{Dual-Scope EWC} upgrade across replay budgets $|B| \in \{0, 4, 12\}$.
 
 \begin{table*}[t]
 \centering
-\caption{Component Isolation Ablation Across 7 Variants Over 3 Seeds (\texttt{42, 100, 2027}; Mean $\pm$ 95\% CI). All reported metrics and paired Wilcoxon tests in this study aggregate all 3 seeds, isolating Domain vs.\ Random Graph (V2 vs.\ V1), Cosine Gossip (V3), Local EWC Only (V4), Replay-Free Fisher-Gossip (V5), Tiny Replay Only (V6), and Full Integration (V7).}
+\caption{Component Isolation Ablation Across 7 Variants Over 3 Seeds (\texttt{42, 100, 2027}; Mean $\pm$ 95\% CI). Isolates Domain vs.\ Random Graph (V2 vs.\ V1), Cosine Gossip (V3), Local Backbone EWC (V4), Replay-Free Fisher-Gossip (V5), Tiny Replay Only (V6), and Full Integration (V7).}
 \label{tab:comp_ablation}
 \resizebox{\textwidth}{!}{%
 \begin{tabular}{lc|ccc|ccc|ccc}
@@ -374,12 +387,12 @@ To verify each algorithmic module's isolated contribution rather than attributin
 V1: Random Graph (Decoupled) & 138.4 & $0.1199\pm0.0021$ & -0.0046 & 0.1114 & $0.1641\pm0.0031$ & -0.0078 & 0.1630 & $0.1973\pm0.0046$ & -0.0021 & 0.2088 \\
 V2: Domain Graph (Decoupled) & 138.4 & $0.1199\pm0.0020$ & -0.0046 & 0.1116 & $0.1646\pm0.0028$ & -0.0082 & 0.1629 & $0.1972\pm0.0039$ & -0.0021 & 0.2087 \\
 V3: V2 + Cosine Similarity & 138.4 & $0.1198\pm0.0020$ & -0.0046 & 0.1116 & $0.1646\pm0.0029$ & -0.0082 & 0.1629 & $0.1971\pm0.0039$ & -0.0021 & 0.2089 \\
-V4: V3 + Local EWC Only & 138.4 & $0.1197\pm0.0016$ & -0.0045 & 0.1116 & $0.1644\pm0.0028$ & -0.0080 & \textbf{0.1628} & $0.1970\pm0.0040$ & -0.0020 & 0.2088 \\
+V4: V3 + Backbone EWC Only & 138.4 & $0.1197\pm0.0016$ & -0.0045 & 0.1116 & $0.1644\pm0.0028$ & -0.0080 & \textbf{0.1628} & $0.1970\pm0.0040$ & -0.0020 & 0.2088 \\
 V5: V4 + Fisher-Gossip (No Replay) & 173.0 & $0.1198\pm0.0016$ & -0.0046 & 0.1116 & $0.1643\pm0.0029$ & -0.0080 & 0.1629 & $0.1973\pm0.0042$ & -0.0023 & 0.2089 \\
 \midrule
 V6: V3 + Tiny Replay Only & 138.4 & $0.1177\pm0.0017$ & -0.0011 & 0.1114 & $0.1570\pm0.0024$ & +0.0028 & 0.1634 & $0.1901\pm0.0030$ & +0.0051 & 0.2027 \\
 \midrule
-\textbf{V7: Full DeCo-PatchTST (All)} & 173.0 & $\mathbf{0.1175\pm0.0015}$ & -0.0011 & \textbf{0.1111} & $\mathbf{0.1568\pm0.0018}$ & +0.0028 & 0.1629 & $\mathbf{0.1900\pm0.0032}$ & +0.0050 & \textbf{0.2022} \\
+\textbf{V7: Full DeCo-PatchTST (Backbone EWC)} & 173.0 & $\mathbf{0.1175\pm0.0015}$ & -0.0011 & \textbf{0.1111} & $\mathbf{0.1568\pm0.0018}$ & +0.0028 & 0.1629 & $\mathbf{0.1900\pm0.0032}$ & +0.0050 & \textbf{0.2022} \\
 \bottomrule
 \end{tabular}}
 \end{table*}
@@ -387,50 +400,84 @@ V6: V3 + Tiny Replay Only & 138.4 & $0.1177\pm0.0017$ & -0.0011 & 0.1114 & $0.15
 \begin{figure*}[t]
   \centering
   \includegraphics[width=0.96\textwidth]{figures/fig5_component_ablation.pdf}
-  \caption{7-Variant Component Isolation Ablation over 3 seeds (mean $\pm$ 95\% CI). Tiny on-device replay (\texttt{V6}) provides the dominant anti-forgetting jump ($p < 10^{-3}$), while adding EWC and Fisher-guided gossip (\texttt{V7}) yields the lowest overall MAE, narrower CIs, and improved Year-2 re-entry across all three tasks.}
+  \caption{7-Variant Component Isolation Ablation over 3 seeds (mean $\pm$ 95\% CI). Tiny on-device replay (\texttt{V6}) drives the primary anti-forgetting jump ($p < 10^{-3}$) when EWC only covers the shared backbone, motivating Dual-Scope EWC (Table~\ref{tab:dual_ewc}, Fig.~\ref{fig:dual_ewc}).}
   \label{fig:ablation}
 \end{figure*}
 
-Isolating each factor reveals a clear, nuanced hierarchy:
+\begin{table*}[t]
+\centering
+\caption{Dual-Scope EWC (Backbone + On-Device Local-Head EWC, 0 KB Extra Bandwidth) Across Replay Budgets $|B| \in \{0, 4, 12\}$ Over 3 Seeds. Adding Local-Head EWC significantly improves every memory regime on both London and Ausgrid \texttt{GC} ($p \le 0.0014$ across all comparisons).}
+\label{tab:dual_ewc}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lcc|cccc|cccc}
+\toprule
+\multirow{2}{*}{\textbf{Regime \& Variant}} & \textbf{Replay} & \textbf{Msg} & \multicolumn{4}{c|}{\textbf{London (Load, $N=45$)}} & \multicolumn{4}{c}{\textbf{Ausgrid GC ($N=60$)}} \\
+ & $\mathbf{|B|}$ \textbf{(KB)} & \textbf{(KB)} & \textbf{AVG $\pm$ CI} & \textbf{BWT} & \textbf{Y2-Re} & \textbf{Roll48} & \textbf{AVG $\pm$ CI} & \textbf{BWT} & \textbf{Y2-Re} & \textbf{Roll48} \\
+\midrule
+Replay-Free: Backbone EWC + Fisher (V5) & 0 (0.0) & 173.0 & $0.1198\pm0.0016$ & -0.0046 & 0.1116 & 0.1207 & $0.1643\pm0.0029$ & -0.0080 & 0.1629 & 0.1634 \\
+\textbf{Replay-Free: Dual-Scope EWC + Fisher} & 0 (0.0) & 173.0 & $0.1187\pm0.0018$ & -0.0039 & \textbf{0.1106} & 0.1196 & $0.1626\pm0.0036$ & -0.0067 & \textbf{0.1621} & 0.1616 \\
+\midrule
+Tight Budget: Tiny Replay Only & 4 (16.5) & 138.4 & $0.1196\pm0.0015$ & -0.0027 & 0.1124 & 0.1208 & $0.1614\pm0.0029$ & -0.0022 & 0.1653 & 0.1606 \\
+\textbf{Tight Budget: Dual-Scope EWC + Replay} & 4 (16.5) & 173.0 & $0.1189\pm0.0015$ & -0.0023 & 0.1117 & 0.1201 & $0.1608\pm0.0027$ & -0.0019 & 0.1647 & 0.1600 \\
+\midrule
+\textbf{Full Budget: Dual-Scope EWC + Replay} & 12 (49.5) & 173.0 & $\mathbf{0.1171\pm0.0017}$ & \textbf{-0.0008} & 0.1110 & \textbf{0.1183} & $\mathbf{0.1565\pm0.0020}$ & \textbf{+0.0030} & 0.1629 & \textbf{0.1561} \\
+\bottomrule
+\end{tabular}}
+\end{table*}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.92\textwidth]{figures/fig6_dual_ewc_budget_sweep.pdf}
+  \caption{Dual-Scope EWC (Backbone + On-Device Local-Head EWC, 0~KB extra P2P bandwidth) across replay budgets $|B| \in \{0, 4, 12\}$ over 3 seeds. Anchoring $\phi_i$ delivers highly significant MAE reductions across every regime ($p = 4.5\times 10^{-7}$ to $1.4\times 10^{-3}$).}
+  \label{fig:dual_ewc}
+\end{figure*}
+
+Isolating each factor reveals a clear mechanistic picture:
 \begin{enumerate}
-  \item \textbf{Tiny On-Device Replay Is the Primary Continual Driver (\texttt{V6} vs.\ \texttt{V3}):} Adding $\le 12$ local replay windows ($< 50\text{ KB}$) drives the bulk of accuracy and BWT recovery across all three tasks: London drops by $-0.0022$ ($p = 1.4\times 10^{-5}$), Ausgrid \texttt{GC} by $-0.0075$ ($p = 7.9\times 10^{-6}$, BWT $-0.0082 \rightarrow +0.0028$), and \texttt{Net\_Load} by $-0.0071$ ($p = 7.3\times 10^{-4}$, BWT $-0.0021 \rightarrow +0.0051$). Mechanistically, because EWC and Fisher-gossip regularize only the shared backbone $\theta_i$, the local head $\phi_i$ still drifts toward recent seasons unless anchored end-to-end by replay.
-  \item \textbf{Complementary Role of EWC and Fisher-Guided Gossip (\texttt{V4}, \texttt{V5}, \texttt{V7}):} Local EWC alone (\texttt{V4} vs.\ \texttt{V3}) gives small but statistically significant gains on London ($p = 0.012$) and \texttt{Net\_Load} ($p = 0.032$). Without replay, Fisher-gossip alone (\texttt{V5} vs.\ \texttt{V4}) does not overcome local-head forgetting (and slightly degrades \texttt{Net\_Load}, $p = 1.9\times 10^{-4}$). However, once the local head is anchored by replay, adding EWC + Fisher-gossip (\texttt{V7} vs.\ \texttt{V6}) consistently achieves the \textbf{lowest AVG MAE and Roll48 MAE on all 3/3 tasks} and improves Year-2 Re-entry MAE over \texttt{V6} across all 3/3 tasks ($0.1114 \rightarrow 0.1111$, $0.1634 \rightarrow 0.1629$, $0.2027 \rightarrow 0.2022$), reaching statistical significance on Ausgrid \texttt{GC} ($p = 0.023$, \texttt{Roll48} $p = 0.046$; London $p = 0.071$; \texttt{Net\_Load} $p = 0.342$) while tightening 95\% AVG MAE CIs by $15\%$ (London) and $24\%$ (\texttt{GC}).
-  \item \textbf{Topology Robustness and Cosine Gating (\texttt{V2} vs.\ \texttt{V1}, \texttt{V3} vs.\ \texttt{V2}):} Domain graphs (\texttt{V2}) and matched-degree random graphs (\texttt{V1}) perform statistically comparably ($p > 0.15$ across all tasks), with domain graphs modestly narrowing seed CIs across all three benchmarks. This shows that decoupled patch gossip remains resilient even when practical grid communication links deviate from ideal socio-economic or geographic clustering. Cosine gating (\texttt{V3} vs.\ \texttt{V2}) reduces MAE consistently on all three tasks ($p = 0.054$ on London, $p = 0.093$ on \texttt{GC}) at zero extra bandwidth.
+  \item \textbf{Why Backbone-Only EWC Needs Replay (\texttt{V1}--\texttt{V7}):} In Table~\ref{tab:comp_ablation}, domain graphs (\texttt{V2}) and matched-degree random graphs (\texttt{V1}) perform comparably ($p > 0.15$, confirming topology resilience when average degree is $8$--$9$), while cosine gating (\texttt{V3}) trims MAE slightly at zero extra cost. Without local-head regularization, tiny replay (\texttt{V6} vs.\ \texttt{V3}) drives the bulk of accuracy recovery ($p < 10^{-3}$ across all 3 tasks), whereas backbone-only EWC + Fisher-gossip (\texttt{V7} vs.\ \texttt{V6}) provides complementary CI tightening ($15\%$ London, $24\%$ \texttt{GC}) and significant Ausgrid \texttt{GC} gains ($p = 0.023$).
+  \item \textbf{Dual-Scope EWC Resolves Local-Head Forgetting Across All Memory Regimes (Table~\ref{tab:dual_ewc}, Fig.~\ref{fig:dual_ewc}):} Extending diagonal Fisher consolidation locally to \texttt{RevIN} + \texttt{FactorizedPatchHead} ($\phi_i$, \textbf{0~KB extra P2P traffic}) produces highly statistically significant gains at \emph{every} replay budget:
+  \begin{itemize}
+    \item \emph{Zero-Replay Privacy Mode ($|B| = 0$):} \texttt{Dual-Scope EWC} cuts MAE from $0.1198 \rightarrow 0.1187$ on London ($p = 4.5\times 10^{-7}$, \texttt{Roll48} $p = 1.3\times 10^{-7}$) and $0.1643 \rightarrow 0.1626$ on Ausgrid \texttt{GC} ($p = 3.0\times 10^{-9}$, \texttt{Roll48} $p = 8.7\times 10^{-10}$), achieving the lowest \texttt{Y2-Reentry} MAE overall ($0.1106$ London, $0.1621$ \texttt{GC}) and even beating $|B|=4$ Replay-Only on London ($0.1187$ vs.\ $0.1196$) without storing a single historical window.
+    \item \emph{Tight 1-Year Buffer ($|B| \le 4, 16.5\text{ KB}$):} \texttt{Dual-Scope EWC + Fisher} beats Replay-Only on both London ($0.1189$ vs.\ $0.1196$, $p = 3.2\times 10^{-5}$) and \texttt{GC} ($0.1608$ vs.\ $0.1614$, $p = 0.0011$, \texttt{Roll48} $p = 1.8\times 10^{-4}$).
+    \item \emph{Full Budget ($|B| \le 12, 49.5\text{ KB}$):} Adding Local-Head EWC on top of full \texttt{V7} pushes accuracy further to $\mathbf{0.1171}$ on London ($p = 1.4\times 10^{-5}$ vs.\ \texttt{V7}, \texttt{Roll48} $p = 2.0\times 10^{-6}$, near-zero forgetting $\text{BWT} = -0.0008$) and $\mathbf{0.1565}$ on \texttt{GC} ($p = 0.0014$ vs.\ \texttt{V7}, $\text{BWT} = +0.0030$).
+  \end{itemize}
 \end{enumerate}
 
 \subsection{Non-IID Fairness and 2013 Dynamic Tariff Regime Shift}
 \label{sec:res_noniid}
-Table~\ref{tab:noniid} and Fig.~\ref{fig:noniid} break down London MAE across ACORN socio-economic strata and Year-2 (2013) tariff cohorts. \texttt{Centralized\_FedAvg} degrades minority and high-variance groups heavily (Year-2 \texttt{dToU} MAE $0.1217$). Keeping local heads on-device enables \texttt{DeCo-PatchTST} to rank first across all five subgroups, lowering 2013 \texttt{dToU} MAE by \textbf{7.1\%} versus \texttt{Centralized\_FedAvg} ($0.1131$ vs.\ $0.1217$).
+Table~\ref{tab:noniid} and Fig.~\ref{fig:noniid} break down multi-seed London MAE across ACORN strata (3 seeds) and Year-2 (2013) tariff cohorts (seeds \texttt{42, 100}), now including \texttt{FedProx} and \texttt{FedAvg+CL}. Server-averaged methods (\texttt{FedAvg}, \texttt{FedProx}, and even \texttt{FedAvg+CL}) penalize minority \texttt{dToU} households ($0.1197$--$0.1210$) and high-variance \texttt{Affluent} meters ($0.1462$--$0.1485$). Keeping heads on-device enables \texttt{DeCo-PatchTST} to lower 2013 \texttt{dToU} MAE by \textbf{6.2\%} versus \texttt{Centralized\_FedAvg} ($0.1133$ vs.\ $0.1208$, $p = 0.017$), \textbf{6.4\%} versus \texttt{FedProx} ($0.1210$), and \textbf{5.3\%} versus \texttt{FedAvg+CL} ($0.1197$).
 
 \begin{table}[t]
 \centering
-\caption{London Non-IID Fairness Across ACORN Groups (8-Season MAE) and Year-2 (2013) Dynamic Tariff Shift (Std vs.\ dToU; representative seed \texttt{42}).}
+\caption{London Non-IID Fairness Across ACORN Strata (3-Seed 8-Season MAE) and Year-2 (2013) Dynamic Tariff Shift (Std vs.\ dToU, Seeds \texttt{42, 100}).}
 \label{tab:noniid}
 \resizebox{\columnwidth}{!}{%
 \begin{tabular}{l|ccc|cc}
 \toprule
 \textbf{Paradigm} & \textbf{Affluent} & \textbf{Comfort.} & \textbf{Adversity} & \textbf{Std (Y2)} & \textbf{dToU (Y2)} \\
 \midrule
-Local Naive CL & 0.1464 & 0.1020 & 0.1095 & 0.1217 & 0.1135 \\
-Centralized FedAvg & 0.1494 & 0.1031 & 0.1124 & 0.1242 & 0.1217 \\
-Standard Gossip & 0.1442 & 0.1022 & 0.1093 & 0.1212 & 0.1138 \\
-Decoupled Gossip & 0.1446 & 0.1031 & 0.1092 & 0.1215 & 0.1138 \\
+Local Naive CL & 0.1461 & 0.1030 & 0.1112 & 0.1225 & 0.1141 \\
+Centralized FedAvg & 0.1482 & 0.1019 & 0.1105 & 0.1235 & 0.1208 \\
+Centralized FedProx & 0.1485 & 0.1031 & 0.1116 & 0.1234 & 0.1210 \\
+Centralized FedAvg+CL & 0.1462 & \textbf{0.1006} & 0.1089 & 0.1216 & 0.1197 \\
+Standard Gossip & 0.1453 & 0.1033 & 0.1098 & 0.1228 & 0.1149 \\
+Decoupled Gossip & 0.1459 & 0.1035 & 0.1103 & 0.1222 & 0.1146 \\
 \midrule
-\textbf{DeCo-PatchTST (Ours)} & \textbf{0.1424} & \textbf{0.1003} & \textbf{0.1079} & \textbf{0.1200} & \textbf{0.1131} \\
+\textbf{DeCo-PatchTST (Ours)} & \textbf{0.1432} & 0.1008 & \textbf{0.1086} & \textbf{0.1203} & \textbf{0.1133} \\
 \bottomrule
 \end{tabular}}
 \end{table}
 
 \begin{figure*}[t]
   \centering
-  \includegraphics[width=0.95\textwidth]{figures/fig4_london_noniid_tariff_drift.pdf}
-  \caption{London non-IID subgroup breakdown (representative seed \texttt{42}): (a)~8-season MAE across ACORN strata; (b)~Year-2 (2013) adaptation under real dynamic 3-tier tariff activation (\texttt{dToU}), where \texttt{DeCo-PatchTST} lowers MAE by \textbf{7.1\%} versus \texttt{Centralized\_FedAvg}.}
+  \includegraphics[width=0.96\textwidth]{figures/fig4_london_noniid_tariff_drift.pdf}
+  \caption{Multi-seed London non-IID subgroup breakdown: (a)~3-seed 8-season MAE across ACORN strata; (b)~Year-2 (2013) adaptation under real dynamic 3-tier tariff activation (\texttt{dToU}), where \texttt{DeCo-PatchTST} lowers MAE by \textbf{6.2\%} vs.\ \texttt{FedAvg} ($p = 0.017$) and \textbf{5.3\%} vs.\ \texttt{FedAvg+CL}.}
   \label{fig:noniid}
 \end{figure*}
 
 \subsection{Cross-Hemisphere Transfer: Negative Long-Horizon Finding}
 \label{sec:res_transfer}
-We test transferring London's decentralized consensus backbone $\bar{\theta}_{\text{London}}$ (Northern-Hemisphere pure consumers) to warm-start 60 Southern-Hemisphere Ausgrid prosumers across 3 seeds under both fixed LR ($1.0\times$) and differential backbone LR ($0.25\times$, keeping head LR at $1.0\times$) (Table~\ref{tab:transfer}). Although fixed-LR warm-starting consistently lowers initial Round-1 validation MAE across all three channels (\texttt{GC}: $0.1901$ vs.\ $0.1931$; \texttt{Net\_Load}: $0.2441$ vs.\ $0.2479$) and slightly improves BWT on \texttt{GC} and \texttt{Net\_Load}, \textbf{Cold-Start achieves lower final 8-season AVG MAE than both warm-start schemes on all three channels} (by $0.0008$--$0.0018$ MAE). Slowing backbone adaptation ($0.25\times$) neither prevented late-stage negative transfer nor preserved Round-1 speedups. We therefore conclude that naive cross-hemisphere consumer-to-prosumer weight transfer does not yet yield stable long-horizon accuracy improvements without explicit domain adaptation.
+We test transferring London's decentralized consensus backbone $\bar{\theta}_{\text{London}}$ (Northern-Hemisphere pure consumers) to warm-start 60 Southern-Hemisphere Ausgrid prosumers across 3 seeds under both fixed LR ($1.0\times$) and differential backbone LR ($0.25\times$, keeping head LR at $1.0\times$) (Table~\ref{tab:transfer}). Although fixed-LR warm-starting consistently lowers initial Round-1 validation MAE across all three channels (\texttt{GC}: $0.1901$ vs.\ $0.1931$; \texttt{Net\_Load}: $0.2441$ vs.\ $0.2479$) and slightly improves BWT on \texttt{GC} and \texttt{Net\_Load}, \textbf{Cold-Start achieves lower final 8-season AVG MAE than both warm-start schemes on all three channels} (by $0.0008$--$0.0018$ MAE). Slowing backbone adaptation ($0.25\times$) neither prevented late-stage negative transfer nor preserved Round-1 speedups. We therefore conclude that naive cross-hemisphere consumer-to-prosumer weight transfer does not yield stable long-horizon accuracy improvements without explicit domain adaptation.
 
 \begin{table}[t]
 \centering
@@ -454,14 +501,14 @@ Ausgrid Net Load & Warm-Start (0.25$\times$) & 0.2508 & $0.1918\pm0.0030$ & +0.0
 \end{tabular}}
 \end{table}
 
-\subsection{Hyperparameter Sensitivity Analysis}
+\subsection{3-Seed Hyperparameter Sensitivity Analysis}
 \label{sec:res_sens}
-Fig.~\ref{fig:sens} evaluates $(\beta \in \{0.0, 0.5, 1.5, 3.0\}, \lambda_{\text{ewc}} \in \{0.0, 0.05, 0.15, 0.40\})$ on London (seed \texttt{42}). Overall 8-season \texttt{AVG MAE} remains highly stable across the entire grid ($0.11676$--$0.11706$, total variation $< 0.25\%$), while \texttt{Year-2 Re-entry MAE} improves monotonically ($0.11082 \rightarrow 0.11028$) as $\beta$ and $\lambda_{\text{ewc}}$ increase, confirming low hyperparameter fragility.
+Fig.~\ref{fig:sens} evaluates the full $4\times 4$ grid $(\beta \in \{0.0, 0.5, 1.5, 3.0\}, \lambda_{\text{ewc}} \in \{0.0, 0.05, 0.15, 0.40\})$ across \textbf{all 3 seeds (\texttt{42, 100, 2027})} on London. Mean 8-season \texttt{AVG MAE} remains tightly stable across the entire grid ($0.11740$--$0.11773$, total variation $0.285\%$), while strengthening consolidation monotonically tightens cross-seed 95\% CIs by $24\%$ ($\pm 0.00171 \rightarrow \pm 0.00130$) and monotonically improves \texttt{Year-2 Re-entry MAE} ($0.11144 \rightarrow 0.11094$), confirming low hyperparameter fragility.
 
 \begin{figure}[t]
   \centering
-  \includegraphics[width=\columnwidth]{figures/fig6_sensitivity_fisher_ewc.pdf}
-  \caption{Hyperparameter sensitivity of $(\beta, \lambda_{\text{ewc}})$ on London (seed \texttt{42}): (a)~AVG MAE varies by $< 0.25\%$ (optimum boxed); (b)~Year-2 Re-entry MAE improves monotonically with stronger Fisher consolidation.}
+  \includegraphics[width=\columnwidth]{figures/fig7_sensitivity_fisher_ewc.pdf}
+  \caption{3-Seed hyperparameter sensitivity of $(\beta, \lambda_{\text{ewc}})$ on London: (a)~3-seed AVG MAE varies by only $0.28\%$ (optimum boxed) while 95\% CI narrows by $24\%$; (b)~3-seed Year-2 Re-entry MAE improves monotonically with stronger Fisher consolidation.}
   \label{fig:sens}
 \end{figure}
 
@@ -471,12 +518,11 @@ Fig.~\ref{fig:sens} evaluates $(\beta \in \{0.0, 0.5, 1.5, 3.0\}, \lambda_{\text
 \section{Discussion and Limitations}
 \label{sec:discussion}
 
-We highlight five explicit limitations and directions for future work:
+We highlight four explicit limitations and directions for future work:
 \begin{enumerate}
-  \item \textbf{Formal Privacy Guarantees:} \texttt{DeCo-PatchTST} enforces \emph{raw-data localization} and keeps \texttt{RevIN} scale statistics, local heads, and tiny replay buffers strictly on-device, but does \emph{not} provide formal cryptographic or statistical privacy guarantees (such as Differential Privacy or Secure Aggregation) against model-update inversion attacks targeting shared backbone weights $\theta_i$ or Fisher vectors $\tilde{F}_i$. Integrating DP-SGD or secure peer aggregation is necessary for privacy-certified AMI rollouts.
-  \item \textbf{Single-Process Synchronous Simulation:} P2P gossip rounds are simulated synchronously in a single GPU process using analytical FP16 byte-level payload accounting rather than executed over physical TCP/MQTT edge networks; physical latency, packet loss, and straggler nodes remain to be evaluated on embedded hardware testbeds.
-  \item \textbf{Per-Season Test Span Design:} Enforcing strictly disjoint Train/Val/Test partitions inside 91-day seasons limits non-overlapping evaluation to two test weeks per meter per season ($720$--$960$ cohort weeks); our dense rolling-origin check (\texttt{Roll48}, $2,880$--$3,840$ cohort weeks) confirms full rank consistency, though full prequential week-by-week streaming remains valuable future work.
-  \item \textbf{Zero-Inflated PV Nighttime Metrics:} On Ausgrid \texttt{GG}, small unconstrained nighttime residuals ($\pm 0.005\text{ kWh}$) across $\sim 50\%$ dark intervals inflate \texttt{sMAPE} ($\sim 114\%$) despite strong MAE/RMSE gains; adding a physical \texttt{ReLU} or daylight mask resolves this trivially.
+  \item \textbf{Formal Privacy Guarantees:} \texttt{DeCo-PatchTST} enforces \emph{raw-data localization} and keeps \texttt{RevIN} scale statistics, local heads, local Fisher vectors $\tilde{F}_i^{\phi}$, and optional replay buffers strictly on-device, but does \emph{not} provide formal cryptographic or statistical privacy guarantees (such as Differential Privacy or Secure Aggregation) against model-update inversion attacks targeting shared backbone weights $\theta_i$ or $\tilde{F}_i^{\theta}$. Integrating DP-SGD or secure peer aggregation is necessary for privacy-certified AMI rollouts.
+  \item \textbf{Single-Process Synchronous Simulation \& Network Scale:} P2P gossip rounds are simulated synchronously on GPUs with analytical FP16 byte-level accounting on $N = 45$--$60$ meters (average degree $8$--$9$) rather than executed over physical TCP/MQTT edge hardware. Scaling to $N \ge 500$ meters on sparser topologies ($k = 2$--$3$) with asynchronous stragglers and packet loss remains an important systems evaluation step.
+  \item \textbf{Block-Seasonal vs.\ Prequential Streaming:} Enforcing strictly disjoint Train/Val/Test spans inside 91-day seasons is verified here across both non-overlapping (\texttt{stride=336}) and 3-seed dense rolling-origin (\texttt{Roll48}, $2,880$--$3,840$ cohort weeks) protocols, though full week-by-week prequential streaming remains valuable future work.
   \item \textbf{Cross-Hemisphere Negative Transfer \& Exogenous Inputs:} Since naive weight transfer across opposite hemispheres exhibited mild negative transfer (Table~\ref{tab:transfer}), domain-adaptive feature alignment and local fusion of household weather/tariff forecasts inside the decoupled head represent promising next steps.
 \end{enumerate}
 
@@ -486,7 +532,7 @@ We highlight five explicit limitations and directions for future work:
 \section{Conclusion}
 \label{sec:conclusion}
 
-We proposed \textbf{DeCo-PatchTST}, a lightweight Decentralized Federated Continual Learning framework for week-ahead ($L = 336 \rightarrow H = 336$) residential load and solar PV forecasting. By decoupling a compact Pre-LayerNorm shared patch backbone ($70.8\text{K}$ parameters) from a strictly on-device \texttt{RevIN} and factorized patch-to-patch head ($6.5\text{K}$ parameters), \texttt{DeCoPatchTST} reduces P2P message payloads by $13.7\times$ relative to original \texttt{PatchTST}, beats all deep baselines on residential loads ($p < 0.001$ over 5 seeds), and matches centralized \texttt{LightGBM} on residential loads ($p > 0.10$). Over two-year (8-season) experiments on 45 London meters and 60 Ausgrid prosumers verified under both non-overlapping and dense rolling-origin protocols, \texttt{DeCo-PatchTST} lowers MAE by up to $8.8\%$ versus centralized \texttt{FedAvg}, significantly outperforms local joint offline oracle training across all four tasks ($p < 0.05$), protects dynamic-tariff minority cohorts ($-7.1\%$ vs.\ \texttt{FedAvg}), and flips Backward Transfer into positive transfer on volatile net load ($+0.0050$). Our 7-variant component ablation transparently establishes that tiny on-device replay drives the primary anti-forgetting gain while EWC and Fisher-guided gossip provide complementary stabilization and re-entry improvements.
+We proposed \textbf{DeCo-PatchTST}, a lightweight Decentralized Federated Continual Learning framework for week-ahead ($L = 336 \rightarrow H = 336$) residential load and solar PV forecasting. By decoupling a compact Pre-LayerNorm shared patch backbone ($70.8\text{K}$ parameters) from a strictly on-device \texttt{RevIN} and factorized patch-to-patch head ($6.5\text{K}$ parameters), \texttt{DeCoPatchTST} cuts P2P payload size by $13.7\times$ versus original \texttt{PatchTST} and $5.0$--$5.3\times$ versus \texttt{iTransformer}/\texttt{TSMixer}, matches centralized \texttt{LightGBM} ($p > 0.10$) and \texttt{iTransformer} ($p > 0.08$) on residential loads over 5 seeds, and achieves the lowest PV generation error overall with zero-parameter \texttt{ReLU} clamping ($0.0608$ MAE, $33.7\%$ sMAPE). Over two-year (8-season) 3-seed benchmarks on 45 London meters and 60 Ausgrid prosumers verified under both non-overlapping and 3-seed rolling-origin protocols, \texttt{DeCo-PatchTST} significantly beats \texttt{FedAvg}, \texttt{FedProx}, \texttt{Decoupled\_Gossip}, and local \texttt{Joint\_Offline\_Oracle} across all four tasks ($p < 0.034$), improves upon fair server-coordinated \texttt{FedAvg+CL} by up to $6.8\%$ with $2$--$3\times$ narrower CIs, and protects dynamic-tariff households ($-6.2\%$ vs.\ \texttt{FedAvg}, $p = 0.017$). Finally, extending Fisher consolidation locally via \textbf{Dual-Scope EWC} at zero extra P2P bandwidth yields highly significant improvements across zero-replay ($p < 10^{-6}$), tight-budget ($p \le 0.0011$), and full-budget ($p \le 0.0014$) continual learning regimes.
 
 % ---------------------------------------------------------------------------
 % Bibliography

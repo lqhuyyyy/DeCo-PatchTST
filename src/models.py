@@ -4,9 +4,12 @@ Time-Series Forecasting Models for NKT2027 (Week-Ahead L=336 -> H=336):
   2. DLinear (+ RevIN)
   3. DirectLSTM (2-layer LSTM, hidden=64, + RevIN)
   4. PatchTSTOriginal (Nie et al. ICLR 2023: BatchNorm + Flatten-Linear Head ~974K params)
-  5. DeCoPatchTST (Proposed Lightweight Decoupled Factorized PatchTST ~78K params:
-       - Shared Backbone (~70.7K params): PatchEmb + 2-layer LayerNorm Transformer Encoder
-       - Local Private Module (~7.3K params): RevIN + Factorized Patch-to-Patch Head [21x16] + TimeFusion)
+  5. iTransformer (Liu et al. ICLR 2024: Inverted Variate-Wise Attention ~352K params)
+  6. TSMixer (Chen et al. TMLR 2023: All-MLP Time & Feature Mixing ~375K params)
+  7. DeCoPatchTST (Proposed Lightweight Decoupled Factorized PatchTST ~77.3K params:
+       - Shared Backbone (~70.8K params): PatchEmb + 2-layer Pre-LayerNorm Transformer Encoder
+       - Local Private Module (~6.5K params): RevIN + Factorized Patch-to-Patch Head [21x16] + TimeFusion
+       - Optional non_negative=True (ReLU) for zero-inflated physical solar PV channels)
 """
 
 from typing import Dict, List, Optional, Tuple
@@ -220,7 +223,149 @@ class PatchTSTOriginal(nn.Module):
 
 
 # ---------------------------------------------------------------------------
-# 5. PROPOSED MODEL: DeCoPatchTST (Decoupled Factorized PatchTST-Lite)
+# 5. iTransformer Baseline (Liu et al., ICLR 2024)
+# ---------------------------------------------------------------------------
+
+class iTransformer(nn.Module):
+    """
+    Inverted Transformer (ICLR 2024) for L=336 -> H=336:
+      - Treats target load + cyclical calendar covariates as (1 + F) variate tokens of length L
+      - Embeds each full series token into d_model, applies Pre-LN variate-wise attention
+      - Projects target variate token back to H=336 with RevIN
+    """
+
+    def __init__(
+        self,
+        seq_len: int = 336,
+        pred_len: int = 336,
+        time_feat_dim: int = 5,
+        d_model: int = 128,
+        n_heads: int = 4,
+        e_layers: int = 2,
+        d_ff: int = 256,
+        dropout: float = 0.1,
+    ):
+        super().__init__()
+        self.time_feat_dim = time_feat_dim
+        self.revin = RevIN(affine=True)
+        self.variate_emb = nn.Linear(seq_len, d_model)
+        self.emb_drop = nn.Dropout(dropout)
+
+        enc_layer = nn.TransformerEncoderLayer(
+            d_model=d_model,
+            nhead=n_heads,
+            dim_feedforward=d_ff,
+            dropout=dropout,
+            activation="gelu",
+            batch_first=True,
+            norm_first=True,
+        )
+        self.encoder = nn.TransformerEncoder(enc_layer, num_layers=e_layers, enable_nested_tensor=False)
+        self.final_norm = nn.LayerNorm(d_model)
+        self.projector = nn.Linear(d_model, pred_len)
+
+    def forward(
+        self,
+        x: torch.Tensor,
+        x_time: Optional[torch.Tensor] = None,
+        y_time: Optional[torch.Tensor] = None,
+    ) -> torch.Tensor:
+        x_n, mean, std = self.revin.normalize(x)  # [B, L]
+        if self.time_feat_dim > 0 and x_time is not None:
+            tokens = torch.cat([x_n.unsqueeze(1), x_time], dim=1)  # [B, 1+F, L]
+        else:
+            tokens = x_n.unsqueeze(1)  # [B, 1, L]
+        h = self.emb_drop(self.variate_emb(tokens))  # [B, 1+F, d_model]
+        h = self.final_norm(self.encoder(h))
+        y_n = self.projector(h[:, 0, :])  # Target variate token -> [B, H]
+        return self.revin.denormalize(y_n, mean, std)
+
+
+# ---------------------------------------------------------------------------
+# 6. TSMixer Baseline (Chen et al., TMLR 2023)
+# ---------------------------------------------------------------------------
+
+class _TSMixerBlock(nn.Module):
+    """Residual Time-Mixing + Feature-Mixing MLP block (Chen et al., TMLR 2023)."""
+
+    def __init__(
+        self,
+        seq_len: int = 336,
+        n_channels: int = 6,
+        time_hidden: int = 128,
+        feat_hidden: int = 64,
+        dropout: float = 0.1,
+    ):
+        super().__init__()
+        self.norm_time = nn.LayerNorm(n_channels)
+        self.time_mlp = nn.Sequential(
+            nn.Linear(seq_len, time_hidden),
+            nn.GELU(),
+            nn.Dropout(dropout),
+            nn.Linear(time_hidden, seq_len),
+            nn.Dropout(dropout),
+        )
+        self.norm_feat = nn.LayerNorm(n_channels)
+        self.feat_mlp = nn.Sequential(
+            nn.Linear(n_channels, feat_hidden),
+            nn.GELU(),
+            nn.Dropout(dropout),
+            nn.Linear(feat_hidden, n_channels),
+            nn.Dropout(dropout),
+        )
+
+    def forward(self, h: torch.Tensor) -> torch.Tensor:
+        # h: [B, L, C]
+        u = self.norm_time(h).transpose(1, 2)  # [B, C, L]
+        h = h + self.time_mlp(u).transpose(1, 2)
+        h = h + self.feat_mlp(self.norm_feat(h))
+        return h
+
+
+class TSMixer(nn.Module):
+    """All-MLP Time & Feature Mixing baseline (TMLR 2023) with RevIN for L=336 -> H=336."""
+
+    def __init__(
+        self,
+        seq_len: int = 336,
+        pred_len: int = 336,
+        time_feat_dim: int = 5,
+        n_blocks: int = 3,
+        time_hidden: int = 128,
+        feat_hidden: int = 64,
+        dropout: float = 0.1,
+    ):
+        super().__init__()
+        self.time_feat_dim = time_feat_dim
+        n_channels = 1 + time_feat_dim
+        self.revin = RevIN(affine=True)
+        self.blocks = nn.ModuleList(
+            [_TSMixerBlock(seq_len, n_channels, time_hidden, feat_hidden, dropout) for _ in range(n_blocks)]
+        )
+        self.final_norm = nn.LayerNorm(n_channels)
+        self.chan_proj = nn.Linear(n_channels, 1)
+        self.temp_proj = nn.Linear(seq_len, pred_len)
+
+    def forward(
+        self,
+        x: torch.Tensor,
+        x_time: Optional[torch.Tensor] = None,
+        y_time: Optional[torch.Tensor] = None,
+    ) -> torch.Tensor:
+        x_n, mean, std = self.revin.normalize(x)
+        if self.time_feat_dim > 0 and x_time is not None:
+            h = torch.cat([x_n.unsqueeze(-1), x_time.transpose(1, 2)], dim=-1)  # [B, L, 1+F]
+        else:
+            h = x_n.unsqueeze(-1)  # [B, L, 1]
+        for blk in self.blocks:
+            h = blk(h)
+        h_t = self.chan_proj(self.final_norm(h)).squeeze(-1)  # [B, L]
+        y_n = self.temp_proj(h_t)  # [B, H]
+        return self.revin.denormalize(y_n, mean, std)
+
+
+# ---------------------------------------------------------------------------
+# 7. PROPOSED MODEL: DeCoPatchTST (Decoupled Factorized PatchTST-Lite)
 # ---------------------------------------------------------------------------
 
 class SharedPatchBackbone(nn.Module):
@@ -341,8 +486,10 @@ class DeCoPatchTST(nn.Module):
         d_ff: int = 128,
         time_feat_dim: int = 5,
         dropout: float = 0.1,
+        non_negative: bool = False,
     ):
         super().__init__()
+        self.non_negative = non_negative
         self.revin = RevIN(affine=True)
         self.backbone = SharedPatchBackbone(
             seq_len=seq_len,
@@ -372,11 +519,20 @@ class DeCoPatchTST(nn.Module):
         x_n, mean, std = self.revin.normalize(x)
         z = self.backbone(x_n)
         y_n = self.head(z, y_time=y_time)
-        return self.revin.denormalize(y_n, mean, std)
+        y = self.revin.denormalize(y_n, mean, std)
+        if self.non_negative:
+            y = F.relu(y)
+        return y
 
     def shared_state_dict(self) -> Dict[str, torch.Tensor]:
         """Return ONLY Shared Backbone weights (theta) for P2P Gossip."""
         return {k: v.detach().clone() for k, v in self.backbone.state_dict().items()}
+
+    def local_state_dict(self) -> Dict[str, torch.Tensor]:
+        """Return ONLY Local Private Module weights (phi = RevIN + Factorized Head)."""
+        out = {f"revin.{k}": v.detach().clone() for k, v in self.revin.state_dict().items()}
+        out.update({f"head.{k}": v.detach().clone() for k, v in self.head.state_dict().items()})
+        return out
 
     def load_shared_state_dict(self, state: Dict[str, torch.Tensor]) -> None:
         self.backbone.load_state_dict(state)

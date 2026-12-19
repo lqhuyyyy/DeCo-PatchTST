@@ -1,0 +1,4 @@
+Model,Total_Params,P2P_Shared_Params,P2P_Msg_KB_FP16
+iTransformer,351698,351698,686.91
+TSMixer,375279,375279,732.97
+DeCoPatchTST,77337,70848,138.38

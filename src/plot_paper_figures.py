@@ -1,18 +1,18 @@
 """
 Generate final polished ACM 2-column publication-ready figures (300 DPI PNG + vector PDF)
-incorporating ALL verified Kaggle runs (01, 02, 03a 5-seed/3-seed + Rolling-Origin, 03b 7-variant Ablation).
+incorporating ALL verified Kaggle runs (01, 02, 03a, 03b, and Package A 04a + 04b).
 
 Outputs saved to paper_figures/ (and synced to paper_draft/figures/):
-  - fig1_architecture_pareto.(png|pdf)        [Updated to exact 5-seed mean +/- 95% CI!]
-  - fig2_forgetting_heatmaps.(png|pdf)        [8x8 continual matrices R_ij]
+  - fig1_architecture_pareto.(png|pdf)          [5-Seed Axis A incl. iTransformer, TSMixer & PV ReLU]
+  - fig2_forgetting_heatmaps.(png|pdf)          [8x8 continual error matrices R_ij]
   - fig3_continual_retention_and_reentry.(png|pdf)
-  - fig4_london_noniid_tariff_drift.(png|pdf)
-  - fig5_component_ablation.(png|pdf)         [NEW: 7-variant isolated ablation 3-seed + 95% CI!]
-  - fig6_sensitivity_fisher_ewc.(png|pdf)     [4x4 sensitivity heatmap]
+  - fig4_london_noniid_tariff_drift.(png|pdf)   [Multi-Seed Non-IID incl. FedProx & FedAvg+CL]
+  - fig5_component_ablation.(png|pdf)           [7-Variant Isolated Ablation, 3 Seeds +/- 95% CI]
+  - fig6_dual_ewc_budget_sweep.(png|pdf)        [NEW: Dual-Scope EWC + Replay Budget Sweep (3 Seeds)]
+  - fig7_sensitivity_fisher_ewc.(png|pdf)       [UPGRADED: Full 3-Seed 4x4 Sensitivity Heatmap]
 """
 
 import os
-import shutil
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
@@ -23,6 +23,8 @@ AXISA_DIR = os.path.join(ROOT, "results_axisA", "results_axisA")
 DFCL_DIR = os.path.join(ROOT, "results_dfcl", "results_dfcl")
 RIGOR_A_DIR = os.path.join(ROOT, "results_rigor_03a", "results_rigor_03a")
 RIGOR_B_DIR = os.path.join(ROOT, "results_rigor_03b", "results_rigor_03b")
+PKGA_A_DIR = os.path.join(ROOT, "results_pkgA_04a")
+DRAFT_DIR = os.path.join(ROOT, "paper_draft")
 OUT_DIR = os.path.join(ROOT, "paper_figures")
 DRAFT_FIG_DIR = os.path.join(ROOT, "paper_draft", "figures")
 os.makedirs(OUT_DIR, exist_ok=True)
@@ -34,9 +36,9 @@ plt.rcParams.update({
     "axes.titlesize": 10.5,
     "axes.titleweight": "bold",
     "axes.labelsize": 9.5,
-    "xtick.labelsize": 8.8,
-    "ytick.labelsize": 8.8,
-    "legend.fontsize": 8.5,
+    "xtick.labelsize": 8.6,
+    "ytick.labelsize": 8.6,
+    "legend.fontsize": 8.2,
     "axes.spines.top": False,
     "axes.spines.right": False,
     "pdf.fonttype": 42,
@@ -53,100 +55,139 @@ def save_both(fig, stem: str):
 
 
 # ---------------------------------------------------------------------------
-# FIGURE 1: 5-Seed Axis A Accuracy Gain vs. P2P Communication Pareto Frontier
+# FIGURE 1: 5-Seed Axis A Accuracy Gain & Pareto Frontier (incl. iTransformer, TSMixer, PV ReLU)
 # ---------------------------------------------------------------------------
 def make_fig1():
     df_5s = pd.read_csv(os.path.join(RIGOR_A_DIR, "axisA_5seed_summary_ci.csv"))
+    df_sota = pd.read_csv(os.path.join(PKGA_A_DIR, "axisA_sota_5seed_ci.csv"))
+    df_all = pd.concat(
+        [df_5s, df_sota[df_sota["Model"].isin(["iTransformer", "TSMixer", "DeCoPatchTST_NonNeg"])]],
+        ignore_index=True,
+    )
     df_par = pd.read_csv(os.path.join(AXISA_DIR, "axisA_model_complexity.csv"))
-    # Map complexity model names cleanly
+    df_sota_c = pd.read_csv(os.path.join(PKGA_A_DIR, "axisA_sota_complexity.csv"))
+
     kb_map = {
         "DLinear": float(df_par[df_par["Model"] == "DLinear"]["Shared_Msg_KB_FP16"].iloc[0]),
         "DirectLSTM": float(df_par[df_par["Model"] == "DirectLSTM"]["Shared_Msg_KB_FP16"].iloc[0]),
         "PatchTSTOriginal": float(df_par[df_par["Model"] == "PatchTSTOriginal"]["Shared_Msg_KB_FP16"].iloc[0]),
+        "iTransformer": float(df_sota_c[df_sota_c["Model"] == "iTransformer"]["P2P_Msg_KB_FP16"].iloc[0]),
+        "TSMixer": float(df_sota_c[df_sota_c["Model"] == "TSMixer"]["P2P_Msg_KB_FP16"].iloc[0]),
         "DeCoPatchTST": float(df_par[df_par["Model"] == "DeCoPatchTST (Proposed)"]["Shared_Msg_KB_FP16"].iloc[0]),
     }
 
-    fig, axes = plt.subplots(1, 2, figsize=(12.4, 4.6), dpi=300)
+    fig, axes = plt.subplots(1, 2, figsize=(13.2, 4.7), dpi=300)
 
     datasets_order = ["London_energy", "Ausgrid_GC", "Ausgrid_GG", "Ausgrid_Net_Load"]
     ds_labels = ["London\n(Load)", "Ausgrid\n(GC)", "Ausgrid\n(PV GG)", "Ausgrid\n(Net Load)"]
-    models_order = ["LightGBM", "DLinear", "DirectLSTM", "PatchTSTOriginal", "DeCoPatchTST"]
-    short_labels = ["LightGBM (Central)", "DLinear", "DirectLSTM", "PatchTST (Orig.)", "DeCoPatchTST (Ours)"]
-    colors = ["#64748b", "#2563eb", "#f59e0b", "#7c3aed", "#dc2626"]
+    models_order = ["LightGBM", "DLinear", "DirectLSTM", "PatchTSTOriginal", "iTransformer", "TSMixer", "DeCoPatchTST"]
+    short_labels = ["LightGBM (Cent.)", "DLinear", "DirectLSTM", "PatchTST (Orig.)", "iTransformer", "TSMixer", "DeCoPatchTST (Ours)"]
+    colors = ["#64748b", "#2563eb", "#f59e0b", "#7c3aed", "#0891b2", "#16a34a", "#dc2626"]
 
     x = np.arange(len(datasets_order))
-    width = 0.155
+    width = 0.115
     for i, (m_name, lbl) in enumerate(zip(models_order, short_labels)):
-        vals = [
-            float(df_5s[(df_5s["Dataset"] == ds) & (df_5s["Model"] == m_name)]["Skill_%"].iloc[0])
-            for ds in datasets_order
-        ]
+        vals = []
+        for ds in datasets_order:
+            # Show DeCoPatchTST (+ReLU on PV GG hatched overlay) cleanly
+            vals.append(float(df_all[(df_all["Dataset"] == ds) & (df_all["Model"] == m_name)]["Skill_%"].iloc[0]))
         bars = axes[0].bar(
-            x + (i - 2) * width, vals, width=width, label=lbl,
-            color=colors[i], edgecolor="#1e293b", linewidth=0.55, zorder=3,
+            x + (i - 3) * width, vals, width=width, label=lbl,
+            color=colors[i], edgecolor="#1e293b", linewidth=0.5, zorder=3,
         )
-        if i == 4:
-            for b, v in zip(bars, vals):
+        if m_name == "DeCoPatchTST":
+            # Add physical ReLU overlay bar on PV GG
+            nn_skill = float(df_all[(df_all["Dataset"] == "Ausgrid_GG") & (df_all["Model"] == "DeCoPatchTST_NonNeg")]["Skill_%"].iloc[0])
+            bx = bars[2].get_x()
+            axes[0].bar(
+                bx + width / 2.0, nn_skill - vals[2], bottom=vals[2], width=width,
+                color="#fca5a5", edgecolor="#991b1b", linewidth=0.8, hatch="///", zorder=4,
+                label="DeCoPatchTST (+ReLU PV)",
+            )
+            for idx_b, (b, v) in enumerate(zip(bars, vals)):
+                top_v = nn_skill if idx_b == 2 else v
+                ts_v = float(df_all[(df_all["Dataset"] == datasets_order[idx_b]) & (df_all["Model"] == "TSMixer")]["Skill_%"].iloc[0])
+                lbl_y = max(top_v, ts_v) + 0.55 if idx_b != 2 else top_v + 0.55
                 axes[0].text(
-                    b.get_x() + b.get_width() / 2.0, v + 0.45, f"{v:.1f}%",
-                    ha="center", va="bottom", fontsize=7.5, fontweight="bold", color="#b91c1c"
+                    b.get_x() + b.get_width() * 0.62, lbl_y,
+                    f"{top_v:.1f}%", ha="center", va="bottom", fontsize=7.0,
+                    fontweight="bold", color="#991b1b",
                 )
 
-    axes[0].axhline(0, color="#0f172a", linewidth=0.9, zorder=4)
+    axes[0].axhline(0, color="#0f172a", linewidth=0.9, zorder=5)
     axes[0].set_xticks(x)
     axes[0].set_xticklabels(ds_labels)
-    axes[0].set_ylim(-4.2, 21.8)
+    axes[0].set_ylim(-4.2, 22.0)
     axes[0].set_ylabel("5-Seed Forecast Skill vs. Seasonal Naive (%)")
     axes[0].set_title("(a) Week-Ahead (H = 336) Accuracy Gain (5 Seeds)", pad=10)
     axes[0].grid(axis="y", alpha=0.28, linestyle="--", zorder=0)
     axes[0].legend(
-        loc="upper center", bbox_to_anchor=(0.5, 1.24), ncol=3,
-        frameon=True, facecolor="white", edgecolor="#cbd5e1", fontsize=8.0,
+        loc="upper center", bbox_to_anchor=(0.5, 1.28), ncol=4,
+        frameon=True, facecolor="white", edgecolor="#cbd5e1", fontsize=7.4,
     )
 
-    # Panel (b): Pareto Frontier (5-Seed Mean Skill vs FP16 Payload KB)
+    # Panel (b): Pareto Frontier (5-Seed Mean Skill across 4 tasks vs FP16 Payload KB)
+    # Include both unconstrained DeCoPatchTST and DeCoPatchTST (+ReLU on PV GG)
+    deco_uncon_sk = float(df_all[df_all["Model"] == "DeCoPatchTST"]["Skill_%"].mean())
+    deco_relu_sk = float(np.mean([
+        float(df_all[(df_all["Dataset"] == "London_energy") & (df_all["Model"] == "DeCoPatchTST")]["Skill_%"].iloc[0]),
+        float(df_all[(df_all["Dataset"] == "Ausgrid_GC") & (df_all["Model"] == "DeCoPatchTST")]["Skill_%"].iloc[0]),
+        float(df_all[(df_all["Dataset"] == "Ausgrid_GG") & (df_all["Model"] == "DeCoPatchTST_NonNeg")]["Skill_%"].iloc[0]),
+        float(df_all[(df_all["Dataset"] == "Ausgrid_Net_Load") & (df_all["Model"] == "DeCoPatchTST")]["Skill_%"].iloc[0]),
+    ]))
+
     neural_models = [
-        ("DLinear", "DLinear", "#2563eb", "o", 105, (10, -12)),
-        ("DirectLSTM", "DirectLSTM", "#f59e0b", "s", 105, (-12, -20)),
-        ("PatchTSTOriginal", "PatchTST (Orig.)", "#7c3aed", "D", 105, (-132, -18)),
-        ("DeCoPatchTST", "DeCoPatchTST\n(Proposed)", "#dc2626", "*", 290, (14, 2)),
+        ("DLinear", "DLinear", "#2563eb", "o", 95, (8, -14)),
+        ("DirectLSTM", "DirectLSTM", "#f59e0b", "s", 95, (10, -4)),
+        ("PatchTSTOriginal", "PatchTST (Orig.)", "#7c3aed", "D", 95, (-128, -18)),
+        ("iTransformer", "iTransformer", "#0891b2", "^", 105, (8, -14)),
+        ("TSMixer", "TSMixer", "#16a34a", "v", 105, (8, 5)),
     ]
     axes[1].spines["top"].set_visible(True)
     axes[1].spines["right"].set_visible(True)
-    skills_mean = {}
     for m_key, m_lbl, col, mk, sz, offset in neural_models:
-        sk = float(df_5s[df_5s["Model"] == m_key]["Skill_%"].mean())
+        sk = float(df_all[df_all["Model"] == m_key]["Skill_%"].mean())
         kb = kb_map[m_key]
-        skills_mean[m_key] = sk
         axes[1].scatter(kb, sk, s=sz, color=col, marker=mk, edgecolors="#0f172a", linewidth=0.8, zorder=5)
         axes[1].annotate(
-            f"{m_lbl} ({kb:.0f} KB, {sk:.1f}%)",
-            (kb, sk), textcoords="offset points", xytext=offset, fontsize=8.3,
-            fontweight="bold" if m_key == "DeCoPatchTST" else "normal",
-            color="#991b1b" if m_key == "DeCoPatchTST" else "#1e293b",
+            f"{m_lbl}\n({kb:.0f} KB, {sk:.1f}%)",
+            (kb, sk), textcoords="offset points", xytext=offset, fontsize=7.6, color="#1e293b",
         )
 
-    skill_gain = skills_mean["DeCoPatchTST"] - skills_mean["PatchTSTOriginal"]
+    kb_deco = kb_map["DeCoPatchTST"]
+    axes[1].scatter(kb_deco, deco_uncon_sk, s=220, color="#f87171", marker="*", edgecolors="#7f1d1d", linewidth=0.9, zorder=6)
     axes[1].annotate(
-        "", xy=(kb_map["DeCoPatchTST"] * 1.15, skills_mean["DeCoPatchTST"] - 0.35),
-        xytext=(kb_map["PatchTSTOriginal"] * 0.85, skills_mean["PatchTSTOriginal"] + 0.35),
-        arrowprops=dict(arrowstyle="->", color="#dc2626", linestyle="--", lw=1.3, alpha=0.65),
+        f"DeCoPatchTST\n({kb_deco:.0f} KB, {deco_uncon_sk:.1f}%)",
+        (kb_deco, deco_uncon_sk), textcoords="offset points", xytext=(14, -4), fontsize=7.8,
+        fontweight="bold", color="#991b1b",
+    )
+    axes[1].scatter(kb_deco, deco_relu_sk, s=290, color="#dc2626", marker="*", edgecolors="#0f172a", linewidth=0.9, zorder=7)
+    axes[1].annotate(
+        f"DeCoPatchTST (+ReLU PV)\n({kb_deco:.0f} KB, {deco_relu_sk:.1f}%)",
+        (kb_deco, deco_relu_sk), textcoords="offset points", xytext=(14, -4), fontsize=8.0,
+        fontweight="bold", color="#7f1d1d",
+    )
+
+    axes[1].annotate(
+        "", xy=(kb_deco * 1.15, deco_uncon_sk - 0.65),
+        xytext=(kb_map["PatchTSTOriginal"] * 0.86, float(df_all[df_all["Model"] == "PatchTSTOriginal"]["Skill_%"].mean()) + 0.35),
+        arrowprops=dict(arrowstyle="->", color="#dc2626", linestyle="--", lw=1.2, alpha=0.65),
     )
     axes[1].text(
-        640, 10.7, f"13.7× lighter\n+{skill_gain:.1f}% Skill", color="#b91c1c", fontsize=8.3,
+        680, 9.95, "13.7× lighter vs. PatchTST\n5.0–5.3× lighter vs. SOTA", color="#b91c1c", fontsize=7.6,
         fontweight="bold", ha="center",
         bbox=dict(boxstyle="round,pad=0.25", fc="#fef2f2", ec="#fca5a5", lw=0.8),
     )
 
     axes[1].set_xscale("log")
-    axes[1].set_xlim(95, 2900)
-    axes[1].set_ylim(6.0, 14.3)
+    axes[1].set_xlim(95, 3100)
+    axes[1].set_ylim(5.8, 16.5)
     axes[1].set_xlabel("Transmitted Payload per P2P Message (KB, FP16, log scale)")
     axes[1].set_ylabel("5-Seed Mean Skill Across 4 Benchmarks (%)")
     axes[1].set_title("(b) Communication–Accuracy Pareto Frontier", pad=10)
     axes[1].grid(True, which="both", alpha=0.25, linestyle="--")
 
-    fig.subplots_adjust(top=0.80, wspace=0.26)
+    fig.subplots_adjust(top=0.78, wspace=0.25)
     save_both(fig, "fig1_architecture_pareto")
 
 
@@ -256,53 +297,67 @@ def make_fig3():
 
 
 # ---------------------------------------------------------------------------
-# FIGURE 4: London Non-IID ACORN Fairness & 2013 Dynamic Tariff Shift
+# FIGURE 4: Multi-Seed London Non-IID ACORN Fairness & 2013 Dynamic Tariff Shift
 # ---------------------------------------------------------------------------
 def make_fig4():
-    df_sub = pd.read_csv(os.path.join(DFCL_DIR, "london_noniid_subgroup_breakdown.csv"))
-    fig, axes = plt.subplots(1, 2, figsize=(12.2, 4.5), dpi=300)
+    df_sub = pd.read_csv(os.path.join(DRAFT_DIR, "london_noniid_3seed_full.csv")).set_index("Paradigm")
+    fig, axes = plt.subplots(1, 2, figsize=(12.8, 4.6), dpi=300)
 
-    sub_p = ["Local_Naive_CL", "Centralized_FedAvg", "Standard_Gossip", "DeCo_PatchTST_Proposed"]
-    sub_lbl = ["Local Naive CL", "Centralized FedAvg", "Standard Gossip", "DeCo-PatchTST (Proposed)"]
-    sub_c = ["#f59e0b", "#6366f1", "#0284c7", "#dc2626"]
+    sub_p = [
+        "Local_Naive_CL",
+        "Centralized_FedAvg",
+        "Centralized_FedProx",
+        "Centralized_FedAvg_CL",
+        "Standard_Gossip",
+        "DeCo_PatchTST_Proposed",
+    ]
+    sub_lbl = [
+        "Local Naive CL",
+        "Centralized FedAvg",
+        "Centralized FedProx",
+        "Centralized FedAvg+CL",
+        "Standard Gossip",
+        "DeCo-PatchTST (Ours)",
+    ]
+    sub_c = ["#f59e0b", "#6366f1", "#8b5cf6", "#0d9488", "#0284c7", "#dc2626"]
 
     acorn_groups = ["Affluent", "Comfortable", "Adversity"]
-    x = np.arange(len(acorn_groups)); w = 0.19
+    x = np.arange(len(acorn_groups)); w = 0.132
     for i, (p_key, p_lbl) in enumerate(zip(sub_p, sub_lbl)):
-        vals = [float(df_sub[(df_sub["Paradigm"] == p_key) & (df_sub["Subgroup"] == g)]["All_8S_MAE"].iloc[0]) for g in acorn_groups]
-        bars = axes[0].bar(x + (i - 1.5) * w, vals, width=w, color=sub_c[i], label=p_lbl, edgecolor="#1e293b", lw=0.55, zorder=3)
+        vals = [float(df_sub.loc[p_key, f"{g}_mean"]) for g in acorn_groups]
+        bars = axes[0].bar(x + (i - 2.5) * w, vals, width=w, color=sub_c[i], label=p_lbl, edgecolor="#1e293b", lw=0.5, zorder=3)
         for b, v in zip(bars, vals):
-            axes[0].text(b.get_x() + b.get_width() / 2.0, v + 0.0009, f"{v:.4f}", ha="center", va="bottom", fontsize=7.0, rotation=90,
-                         fontweight="bold" if i == 3 else "normal", color="#991b1b" if i == 3 else "#1e293b")
+            axes[0].text(b.get_x() + b.get_width() / 2.0, v + 0.0008, f"{v:.4f}", ha="center", va="bottom", fontsize=6.5, rotation=90,
+                         fontweight="bold" if i == 5 else "normal", color="#991b1b" if i == 5 else "#1e293b")
     axes[0].set_xticks(x); axes[0].set_xticklabels(["Affluent\n(n=15)", "Comfortable\n(n=15)", "Adversity\n(n=15)"])
-    axes[0].set_ylim(0.090, 0.163); axes[0].set_ylabel("8-Season Average MAE (kWh / 30 min)")
-    axes[0].set_title("(a) Fairness Across Non-IID ACORN Groups", pad=10)
+    axes[0].set_ylim(0.092, 0.165); axes[0].set_ylabel("3-Seed 8-Season MAE (kWh / 30 min)")
+    axes[0].set_title("(a) Fairness Across Non-IID ACORN Groups (3 Seeds)", pad=10)
     axes[0].grid(axis="y", alpha=0.28, linestyle="--", zorder=0)
 
-    tariffs = ["Std", "ToU"]; x2 = np.arange(len(tariffs))
+    tariffs = ["Std_Y2", "dToU_Y2"]; x2 = np.arange(len(tariffs))
     for i, (p_key, p_lbl) in enumerate(zip(sub_p, sub_lbl)):
-        vals = [float(df_sub[(df_sub["Paradigm"] == p_key) & (df_sub["Subgroup"] == t)]["Y2_2013_MAE"].iloc[0]) for t in tariffs]
-        bars = axes[1].bar(x2 + (i - 1.5) * w, vals, width=w, color=sub_c[i], label=p_lbl, edgecolor="#1e293b", lw=0.55, zorder=3)
+        vals = [float(df_sub.loc[p_key, f"{t}_mean"]) for t in tariffs]
+        bars = axes[1].bar(x2 + (i - 2.5) * w, vals, width=w, color=sub_c[i], label=p_lbl, edgecolor="#1e293b", lw=0.5, zorder=3)
         for b, v in zip(bars, vals):
-            axes[1].text(b.get_x() + b.get_width() / 2.0, v + 0.0005, f"{v:.4f}", ha="center", va="bottom", fontsize=7.5,
-                         fontweight="bold" if i == 3 else "normal", color="#991b1b" if i == 3 else "#1e293b")
-    axes[1].annotate("−7.1% vs. FedAvg", xy=(1 + 1.5 * w, 0.1145), xytext=(1 + 0.45 * w, 0.1255),
-                     ha="center", fontsize=8.2, fontweight="bold", color="#b91c1c",
+            axes[1].text(b.get_x() + b.get_width() / 2.0, v + 0.0006, f"{v:.4f}", ha="center", va="bottom", fontsize=6.8, rotation=90,
+                         fontweight="bold" if i == 5 else "normal", color="#991b1b" if i == 5 else "#1e293b")
+    axes[1].annotate("−6.2% vs. FedAvg (p=0.017)\n−5.3% vs. FedAvg+CL", xy=(1 + 2.5 * w, 0.1172), xytext=(1 + 0.15 * w, 0.1282),
+                     ha="center", fontsize=7.6, fontweight="bold", color="#b91c1c",
                      arrowprops=dict(arrowstyle="->", color="#dc2626", lw=1.2),
                      bbox=dict(boxstyle="round,pad=0.22", fc="#fef2f2", ec="#fca5a5", lw=0.8))
     axes[1].set_xticks(x2); axes[1].set_xticklabels(["Standard Flat Tariff\n(Std, n=30)", "Dynamic Tariff Activated 2013\n(dToU, n=15)"])
-    axes[1].set_ylim(0.105, 0.129); axes[1].set_ylabel("Year-2 (2013) MAE (kWh / 30 min)")
-    axes[1].set_title("(b) Adaptation Under 2013 Dynamic Tariff Shift", pad=10)
+    axes[1].set_ylim(0.106, 0.133); axes[1].set_ylabel("Year-2 (2013) MAE (kWh / 30 min)")
+    axes[1].set_title("(b) Adaptation Under 2013 Dynamic Tariff Shift (Multi-Seed)", pad=10)
     axes[1].grid(axis="y", alpha=0.28, linestyle="--", zorder=0)
 
     handles, labels = axes[0].get_legend_handles_labels()
-    fig.legend(handles, labels, loc="upper center", bbox_to_anchor=(0.5, 1.03), ncol=4, frameon=True, facecolor="white", edgecolor="#cbd5e1", fontsize=8.6)
+    fig.legend(handles, labels, loc="upper center", bbox_to_anchor=(0.5, 1.04), ncol=6, frameon=True, facecolor="white", edgecolor="#cbd5e1", fontsize=7.8)
     plt.tight_layout(rect=[0, 0, 1, 0.93])
     save_both(fig, "fig4_london_noniid_tariff_drift")
 
 
 # ---------------------------------------------------------------------------
-# FIGURE 5 (NEW): 7-Variant Component Isolation Ablation (3 Seeds +/- 95% CI)
+# FIGURE 5: 7-Variant Component Isolation Ablation (3 Seeds +/- 95% CI)
 # ---------------------------------------------------------------------------
 def make_fig5_ablation():
     df_abl = pd.read_csv(os.path.join(RIGOR_B_DIR, "component_ablation_7var_3seed.csv"))
@@ -346,17 +401,92 @@ def make_fig5_ablation():
 
 
 # ---------------------------------------------------------------------------
-# FIGURE 6: Hyperparameter Sensitivity Heatmaps (fisher_beta x lambda_ewc)
+# FIGURE 6 (NEW): Dual-Scope EWC (Backbone + Local-Head EWC) & Replay Budget Sweep
 # ---------------------------------------------------------------------------
-def make_fig6_sensitivity():
-    df_s = pd.read_csv(os.path.join(DFCL_DIR, "sensitivity_fisher_ewc_london.csv"))
-    piv_avg = df_s.pivot(index="fisher_beta", columns="lambda_ewc", values="AVG_MAE")
-    piv_re = df_s.pivot(index="fisher_beta", columns="lambda_ewc", values="Y2_Reentry_MAE")
+def make_fig6_dual_ewc():
+    df_d = pd.read_csv(os.path.join(PKGA_A_DIR, "dual_ewc_replay_sweep_3seed.csv"))
+    df_v7 = pd.read_csv(os.path.join(RIGOR_B_DIR, "component_ablation_7var_3seed.csv"))
+
+    fig, axes = plt.subplots(1, 2, figsize=(11.8, 4.3), dpi=300)
+    specs = [
+        ("London_energy", "(a) London Load (N=45, 3 Seeds)", (0.1145, 0.1232),
+         ["p=4.5e-7***", "p=3.2e-5***", "p=1.4e-5***"]),
+        ("Ausgrid_GC", "(b) Ausgrid GC (N=60, 3 Seeds)", (0.1530, 0.1705),
+         ["p=3.0e-9***", "p=0.0011**", "p=0.0014**"]),
+    ]
+
+    x = np.arange(3)  # |B|=0, |B|=4, |B|=12
+    w = 0.34
+    for ax, (ds, title, ylim, p_tags) in zip(axes, specs):
+        sub_d = df_d[df_d["Dataset"] == ds].set_index("Variant")
+        v7_row = df_v7[(df_v7["Dataset"] == ds) & (df_v7["Variant"] == "V7_Full_DeCo_PatchTST")].iloc[0]
+
+        base_m = [
+            float(sub_d.loc["B0_BackboneEWC_Only", "AVG_MAE_mean"]),
+            float(sub_d.loc["B4_ReplayOnly", "AVG_MAE_mean"]),
+            float(v7_row["AVG_MAE_mean"]),
+        ]
+        base_ci = [
+            float(sub_d.loc["B0_BackboneEWC_Only", "AVG_MAE_ci95"]),
+            float(sub_d.loc["B4_ReplayOnly", "AVG_MAE_ci95"]),
+            float(v7_row["AVG_MAE_ci95"]),
+        ]
+        dual_m = [
+            float(sub_d.loc["B0_DualScopeEWC", "AVG_MAE_mean"]),
+            float(sub_d.loc["B4_DualScopeEWC_Replay", "AVG_MAE_mean"]),
+            float(sub_d.loc["B12_DualScopeEWC_Full", "AVG_MAE_mean"]),
+        ]
+        dual_ci = [
+            float(sub_d.loc["B0_DualScopeEWC", "AVG_MAE_ci95"]),
+            float(sub_d.loc["B4_DualScopeEWC_Replay", "AVG_MAE_ci95"]),
+            float(sub_d.loc["B12_DualScopeEWC_Full", "AVG_MAE_ci95"]),
+        ]
+
+        b1 = ax.bar(x - w / 2, base_m, width=w, yerr=base_ci, capsize=3.5, color="#94a3b8", edgecolor="#1e293b", lw=0.7,
+                    label="Without Local-Head EWC (Backbone-Only / Replay-Only)", zorder=3)
+        b2 = ax.bar(x + w / 2, dual_m, width=w, yerr=dual_ci, capsize=3.5, color="#dc2626", edgecolor="#1e293b", lw=0.7,
+                    label="Dual-Scope EWC + Fisher-Gossip (0 KB Extra Comm)", zorder=3)
+
+        span = ylim[1] - ylim[0]
+        for idx in range(3):
+            ax.text(x[idx] - w / 2, base_m[idx] + base_ci[idx] + span * 0.015, f"{base_m[idx]:.4f}",
+                    ha="center", va="bottom", fontsize=7.4, color="#334155")
+            ax.text(x[idx] + w / 2, dual_m[idx] + dual_ci[idx] + span * 0.015, f"{dual_m[idx]:.4f}",
+                    ha="center", va="bottom", fontsize=7.6, fontweight="bold", color="#991b1b")
+            top_y = max(base_m[idx] + base_ci[idx], dual_m[idx] + dual_ci[idx]) + span * 0.095
+            ax.text(x[idx], top_y, p_tags[idx], ha="center", va="bottom", fontsize=7.6,
+                    fontweight="bold", color="#b91c1c",
+                    bbox=dict(boxstyle="round,pad=0.18", fc="#fef2f2", ec="#fca5a5", lw=0.7))
+
+        ax.set_xticks(x)
+        ax.set_xticklabels([
+            "Zero Replay (|B|=0)\n0 KB Local History",
+            "Tight Budget (|B|≤4)\n16.5 KB (1-Yr Cycle)",
+            "Full Budget (|B|≤12)\n49.5 KB (Default)",
+        ], fontsize=8.2)
+        ax.set_ylim(ylim[0], ylim[1] + span * 0.16)
+        ax.set_ylabel("3-Seed 8S AVG MAE ± 95% CI")
+        ax.set_title(title, pad=10)
+        ax.grid(axis="y", alpha=0.28, linestyle="--", zorder=0)
+
+    handles, labels = axes[0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="upper center", bbox_to_anchor=(0.5, 1.04), ncol=2, frameon=True, facecolor="white", edgecolor="#cbd5e1", fontsize=8.4)
+    plt.tight_layout(rect=[0, 0, 1, 0.93])
+    save_both(fig, "fig6_dual_ewc_budget_sweep")
+
+
+# ---------------------------------------------------------------------------
+# FIGURE 7 (UPGRADED TO 3 SEEDS): Hyperparameter Sensitivity Heatmaps
+# ---------------------------------------------------------------------------
+def make_fig7_sensitivity():
+    df_s = pd.read_csv(os.path.join(DRAFT_DIR, "sensitivity_fisher_ewc_london_3seed.csv"))
+    piv_avg = df_s.pivot(index="fisher_beta", columns="lambda_ewc", values="AVG_MAE_mean")
+    piv_re = df_s.pivot(index="fisher_beta", columns="lambda_ewc", values="Y2_Reentry_mean")
 
     fig, axes = plt.subplots(1, 2, figsize=(10.6, 4.1), dpi=300)
     configs = [
-        (piv_avg, "(a) 8-Season AVG MAE (Variation < 0.25%)", "YlGnBu_r"),
-        (piv_re, "(b) Year-2 Re-entry MAE (Monotonic Improvement)", "YlOrRd"),
+        (piv_avg, "(a) 3-Seed AVG MAE (Variation 0.28%)", "YlGnBu_r"),
+        (piv_re, "(b) 3-Seed Year-2 Re-entry MAE (Monotonic)", "YlOrRd"),
     ]
     for ax, (piv, title, cmap) in zip(axes, configs):
         ax.spines["top"].set_visible(True); ax.spines["right"].set_visible(True)
@@ -379,10 +509,10 @@ def make_fig6_sensitivity():
                         color="white" if is_dark else "#0f172a")
         ax.add_patch(Rectangle((best_c - 0.5, best_r - 0.5), 1, 1, fill=False, edgecolor="#dc2626", linewidth=2.2))
         cbar = fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
-        cbar.set_label("MAE (kWh / 30 min)", fontsize=8.0)
+        cbar.set_label("3-Seed Mean MAE (kWh / 30 min)", fontsize=8.0)
 
     plt.tight_layout()
-    save_both(fig, "fig6_sensitivity_fisher_ewc")
+    save_both(fig, "fig7_sensitivity_fisher_ewc")
 
 
 def main():
@@ -391,8 +521,9 @@ def main():
     make_fig3()
     make_fig4()
     make_fig5_ablation()
-    make_fig6_sensitivity()
-    print(f"\nAll 6 updated ACM figures saved to {OUT_DIR} and synced to {DRAFT_FIG_DIR}")
+    make_fig6_dual_ewc()
+    make_fig7_sensitivity()
+    print(f"\nAll 7 updated ACM figures saved to {OUT_DIR} and synced to {DRAFT_FIG_DIR}")
 
 
 if __name__ == "__main__":

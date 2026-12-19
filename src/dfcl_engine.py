@@ -2,9 +2,13 @@
 Decentralized Federated Continual Learning (DFCL) Simulation Engine for NKT2027.
 
 Supports:
-  - All 7 Axis-B paradigms on the exact same DeCoPatchTST architecture
+  - All Axis-B paradigms on identical DeCoPatchTST architecture, including:
+      Local_Static, Local_Naive_CL, Centralized_FedAvg, Centralized_FedProx,
+      Centralized_FedAvg_CL (Server + EWC + Tiny Replay), Standard_Gossip,
+      Decoupled_Gossip, DeCo_PatchTST_Proposed, Joint_Offline_Oracle
   - Modular Component Isolation Ablation flags:
-      (use_cosine, use_ewc, use_fisher_gossip, use_replay, custom_adjacency)
+      (use_cosine, use_ewc, use_head_ewc [Dual-Scope EWC], use_fisher_gossip,
+       use_replay, replay_max_total, custom_adjacency, non_negative)
   - Matched-degree connected Random Graph generator for Domain vs Random topology ablation
   - Dense Rolling-Origin evaluation (stride=48 -> 8 test windows/season/node, strictly disjoint from Train/Val)
   - Differential Warm-Start LR (backbone_lr_mult) for Cross-Hemisphere Transfer
@@ -126,7 +130,10 @@ class TinyReplayBuffer:
         n = X.size(0)
         if n == 0:
             return
-        idx = np.linspace(0, n - 1, min(self.max_per_season, n), dtype=int)
+        if self.max_per_season == 1:
+            idx = np.array([n // 2], dtype=int)
+        else:
+            idx = np.linspace(0, n - 1, min(self.max_per_season, n), dtype=int)
         self.items.append(
             (
                 X[idx].detach().clone(),
@@ -195,6 +202,67 @@ def estimate_backbone_fisher(
     for name in fisher:
         fisher[name] = torch.clamp(fisher[name] / global_mean, max=10.0)
     return fisher
+
+
+def estimate_dual_fisher(
+    model: DeCoPatchTST,
+    X: torch.Tensor,
+    Y: torch.Tensor,
+    Xt: torch.Tensor,
+    Yt: torch.Tensor,
+    huber_delta: float = 0.5,
+) -> Tuple[Dict[str, torch.Tensor], Dict[str, torch.Tensor]]:
+    """
+    Dual-Scope Diagonal Fisher Estimation in a single backward pass (0 extra P2P bytes):
+      - bb_fisher    : Shared Backbone (theta_i) Fisher normalized independently to mean ~ 1.0
+      - local_fisher : Local Private Module (phi_i = RevIN + Factorized Head) Fisher
+                       normalized independently to mean ~ 1.0 and kept strictly on-device.
+    """
+    model.eval()
+    bb_fisher = {
+        name: torch.zeros_like(param, device=param.device)
+        for name, param in model.backbone.named_parameters()
+        if param.requires_grad
+    }
+    local_fisher = {}
+    for prefix, mod in (("revin", model.revin), ("head", model.head)):
+        for name, param in mod.named_parameters():
+            if param.requires_grad:
+                local_fisher[f"{prefix}.{name}"] = torch.zeros_like(param, device=param.device)
+
+    n = X.size(0)
+    if n == 0:
+        return bb_fisher, local_fisher
+
+    bs = min(16, n)
+    n_batches = 0
+    for start in range(0, n, bs):
+        end = min(start + bs, n)
+        model.zero_grad(set_to_none=True)
+        pred = model(X[start:end], Xt[start:end], Yt[start:end])
+        loss = F.huber_loss(pred, Y[start:end], delta=huber_delta)
+        loss.backward()
+        for name, param in model.backbone.named_parameters():
+            if param.requires_grad and param.grad is not None:
+                bb_fisher[name] += param.grad.detach() ** 2
+        for prefix, mod in (("revin", model.revin), ("head", model.head)):
+            for name, param in mod.named_parameters():
+                if param.requires_grad and param.grad is not None:
+                    local_fisher[f"{prefix}.{name}"] += param.grad.detach() ** 2
+        n_batches += 1
+
+    for fdict in (bb_fisher, local_fisher):
+        total_sum = 0.0
+        total_cnt = 0
+        for name in fdict:
+            fdict[name] /= max(1, n_batches)
+            total_sum += float(fdict[name].sum().item())
+            total_cnt += fdict[name].numel()
+        global_mean = max(total_sum / max(1, total_cnt), 1e-12)
+        for name in fdict:
+            fdict[name] = torch.clamp(fdict[name] / global_mean, max=10.0)
+
+    return bb_fisher, local_fisher
 
 
 def flatten_delta(
@@ -338,6 +406,11 @@ def train_node_epochs(
     ewc_anchor: Optional[Dict[str, torch.Tensor]] = None,
     ewc_fisher: Optional[Dict[str, torch.Tensor]] = None,
     lambda_ewc: float = 0.15,
+    local_ewc_anchor: Optional[Dict[str, torch.Tensor]] = None,
+    local_ewc_fisher: Optional[Dict[str, torch.Tensor]] = None,
+    lambda_head_ewc: float = 0.0,
+    prox_anchor: Optional[Dict[str, torch.Tensor]] = None,
+    mu_prox: float = 0.0,
 ) -> None:
     model.train()
     n = X.size(0)
@@ -364,6 +437,22 @@ def train_node_epochs(
                     if param.requires_grad and name in ewc_fisher:
                         ewc_pen = ewc_pen + (ewc_fisher[name] * (param - ewc_anchor[name]) ** 2).mean()
                 loss = loss + lambda_ewc * ewc_pen
+
+            if local_ewc_anchor is not None and local_ewc_fisher is not None and lambda_head_ewc > 0.0:
+                local_pen = 0.0
+                for prefix, mod in (("revin", model.revin), ("head", model.head)):
+                    for name, param in mod.named_parameters():
+                        fkey = f"{prefix}.{name}"
+                        if param.requires_grad and fkey in local_ewc_fisher:
+                            local_pen = local_pen + (local_ewc_fisher[fkey] * (param - local_ewc_anchor[fkey]) ** 2).mean()
+                loss = loss + lambda_head_ewc * local_pen
+
+            if prox_anchor is not None and mu_prox > 0.0:
+                prox_pen = 0.0
+                for name, param in model.named_parameters():
+                    if param.requires_grad and name in prox_anchor:
+                        prox_pen = prox_pen + ((param - prox_anchor[name]) ** 2).sum()
+                loss = loss + 0.5 * mu_prox * prox_pen
 
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
@@ -411,11 +500,18 @@ def run_dfcl_paradigm(
     # Explicit modular ablation overrides (None -> default from paradigm name)
     use_cosine: Optional[bool] = None,
     use_ewc: Optional[bool] = None,
+    use_head_ewc: bool = False,
+    lambda_head_ewc: float = 0.5,
     use_fisher_gossip: Optional[bool] = None,
     use_replay: Optional[bool] = None,
+    replay_max_per_season: int = 2,
+    replay_max_total: int = 12,
+    mu_prox: float = 0.01,
+    non_negative: bool = False,
     custom_adjacency: Optional[np.ndarray] = None,
+    fast_eval_only_diag_and_final: bool = False,
 ) -> Dict:
-    """Execute a full 8-season DFCL run with optional component isolation & dense rolling-origin test."""
+    """Execute a full 8-season DFCL run with optional component isolation, Dual-Scope EWC & dense rolling-origin test."""
     torch.manual_seed(seed)
     np.random.seed(seed)
 
@@ -426,31 +522,47 @@ def run_dfcl_paradigm(
     K = len(bundle.seasons)
     tf_dim = 5 if use_time_feats else 0
 
-    base_model = DeCoPatchTST(seq_len=bundle.L, pred_len=bundle.H, time_feat_dim=tf_dim).to(device)
+    base_model = DeCoPatchTST(
+        seq_len=bundle.L,
+        pred_len=bundle.H,
+        time_feat_dim=tf_dim,
+        non_negative=non_negative,
+    ).to(device)
     if init_shared_backbone is not None:
         base_model.load_shared_state_dict({k: v.to(device) for k, v in init_shared_backbone.items()})
 
     models = [copy.deepcopy(base_model) for _ in range(n_nodes)]
     param_counts = models[0].count_params()
 
-    replay_buffers = [TinyReplayBuffer(max_per_season=2, max_total=12) for _ in range(n_nodes)]
+    replay_buffers = [
+        TinyReplayBuffer(max_per_season=replay_max_per_season, max_total=max(1, replay_max_total))
+        for _ in range(n_nodes)
+    ]
     ewc_anchors: List[Optional[Dict[str, torch.Tensor]]] = [None] * n_nodes
     ewc_fishers: List[Optional[Dict[str, torch.Tensor]]] = [None] * n_nodes
+    local_ewc_anchors: List[Optional[Dict[str, torch.Tensor]]] = [None] * n_nodes
+    local_ewc_fishers: List[Optional[Dict[str, torch.Tensor]]] = [None] * n_nodes
 
     R_mae = np.zeros((K, K), dtype=np.float64)
     R_rmse = np.zeros((K, K), dtype=np.float64)
     R_smape = np.zeros((K, K), dtype=np.float64)
     R_roll_mae = np.zeros((K, K), dtype=np.float64) if has_rolling else None
+    per_node_maes = np.zeros((K, n_nodes), dtype=np.float32)
+    per_node_roll_maes = np.zeros((K, n_nodes), dtype=np.float32) if has_rolling else None
     reentry_mae: List[Optional[float]] = [None] * K
     reentry_smape: List[Optional[float]] = [None] * K
     season0_curve: List[float] = []
 
     is_proposed_family = paradigm == "DeCo_PatchTST_Proposed"
+    is_fedavg_cl = paradigm == "Centralized_FedAvg_CL"
+    is_fedprox = paradigm == "Centralized_FedProx"
+
     flag_cosine = (is_proposed_family if use_cosine is None else use_cosine)
-    flag_ewc = (is_proposed_family if use_ewc is None else use_ewc)
+    flag_ewc = ((is_proposed_family or is_fedavg_cl) if use_ewc is None else use_ewc)
+    flag_head_ewc = bool(use_head_ewc)
     flag_fisher_gossip = (is_proposed_family if use_fisher_gossip is None else use_fisher_gossip)
-    flag_replay = (is_proposed_family if use_replay is None else use_replay)
-    need_fisher_est = flag_ewc or flag_fisher_gossip
+    flag_replay = ((is_proposed_family or is_fedavg_cl) if use_replay is None else use_replay) and (replay_max_total > 0)
+    need_fisher_est = flag_ewc or flag_fisher_gossip or flag_head_ewc
 
     for s_idx in range(K):
         if s_idx > 0:
@@ -475,6 +587,11 @@ def run_dfcl_paradigm(
 
             for r in range(n_rounds_per_season):
                 prev_shared = [m.shared_state_dict() for m in models]
+                prox_anchors = (
+                    [{k: v.detach().clone() for k, v in m.state_dict().items()} for m in models]
+                    if is_fedprox
+                    else None
+                )
 
                 for nid in range(n_nodes):
                     if paradigm == "Joint_Offline_Oracle":
@@ -499,10 +616,15 @@ def run_dfcl_paradigm(
                         ewc_anchor=ewc_anchors[nid] if flag_ewc else None,
                         ewc_fisher=ewc_fishers[nid] if flag_ewc else None,
                         lambda_ewc=lambda_ewc if flag_ewc else 0.0,
+                        local_ewc_anchor=local_ewc_anchors[nid] if flag_head_ewc else None,
+                        local_ewc_fisher=local_ewc_fishers[nid] if flag_head_ewc else None,
+                        lambda_head_ewc=lambda_head_ewc if flag_head_ewc else 0.0,
+                        prox_anchor=prox_anchors[nid] if is_fedprox else None,
+                        mu_prox=mu_prox if is_fedprox else 0.0,
                     )
 
                 # Aggregation
-                if paradigm == "Centralized_FedAvg":
+                if paradigm in ("Centralized_FedAvg", "Centralized_FedProx", "Centralized_FedAvg_CL"):
                     aggregate_fedavg_all(models)
                 elif paradigm == "Standard_Gossip":
                     aggregate_gossip_uniform(models, adj_mat, decoupled=False, self_weight=self_weight)
@@ -531,7 +653,19 @@ def run_dfcl_paradigm(
                     if flag_replay:
                         replay_buffers[nid].add_season_exemplars(X, Y, Xt, Yt)
                     if need_fisher_est:
-                        f_curr = estimate_backbone_fisher(models[nid], X, Y, Xt, Yt)
+                        if flag_head_ewc:
+                            f_curr, lf_curr = estimate_dual_fisher(models[nid], X, Y, Xt, Yt)
+                            if local_ewc_fishers[nid] is None:
+                                local_ewc_fishers[nid] = lf_curr
+                            else:
+                                local_ewc_fishers[nid] = {
+                                    k: 0.65 * local_ewc_fishers[nid][k] + 0.35 * lf_curr[k]
+                                    for k in lf_curr
+                                }
+                            local_ewc_anchors[nid] = models[nid].local_state_dict()
+                        else:
+                            f_curr = estimate_backbone_fisher(models[nid], X, Y, Xt, Yt)
+
                         if ewc_fishers[nid] is None:
                             ewc_fishers[nid] = f_curr
                         else:
@@ -541,25 +675,20 @@ def run_dfcl_paradigm(
                             }
                         ewc_anchors[nid] = models[nid].shared_state_dict()
 
-        # Evaluate full row on standard non-overlapping Test (and dense Rolling-Origin Test if cached)
-        for eval_s in range(K):
-            m_mae, m_rmse, m_smape, _ = evaluate_nodes_on_season(models, gpu_cache, eval_s, split="test")
+        # Evaluate full row (or diagonal + final row only if fast_eval_only_diag_and_final=True)
+        eval_seasons = range(K) if (not fast_eval_only_diag_and_final or s_idx == K - 1) else (s_idx,)
+        for eval_s in eval_seasons:
+            m_mae, m_rmse, m_smape, node_arr = evaluate_nodes_on_season(models, gpu_cache, eval_s, split="test")
             R_mae[s_idx, eval_s] = m_mae
             R_rmse[s_idx, eval_s] = m_rmse
             R_smape[s_idx, eval_s] = m_smape
+            if s_idx == K - 1:
+                per_node_maes[eval_s] = node_arr
             if has_rolling:
-                rm_mae, _, _, _ = evaluate_nodes_on_season(models, gpu_cache, eval_s, split="test_rolling")
+                rm_mae, _, _, rnode_arr = evaluate_nodes_on_season(models, gpu_cache, eval_s, split="test_rolling")
                 R_roll_mae[s_idx, eval_s] = rm_mae
-
-    # Per-node final MAE across all 8 seasons (for paired Wilcoxon tests across N households!)
-    per_node_maes = np.zeros((K, n_nodes), dtype=np.float32)
-    per_node_roll_maes = np.zeros((K, n_nodes), dtype=np.float32) if has_rolling else None
-    for eval_s in range(K):
-        _, _, _, node_arr = evaluate_nodes_on_season(models, gpu_cache, eval_s, split="test")
-        per_node_maes[eval_s] = node_arr
-        if has_rolling:
-            _, _, _, rnode_arr = evaluate_nodes_on_season(models, gpu_cache, eval_s, split="test_rolling")
-            per_node_roll_maes[eval_s] = rnode_arr
+                if s_idx == K - 1:
+                    per_node_roll_maes[eval_s] = rnode_arr
 
     keys = list(models[0].shared_state_dict().keys())
     consensus_backbone = {
@@ -570,7 +699,7 @@ def run_dfcl_paradigm(
     n_edges = int((adj_mat > 0).sum() // 2)
     if paradigm in ("Local_Static", "Local_Naive_CL", "Joint_Offline_Oracle"):
         comm = compute_comm_cost(0, n_nodes, n_edges, n_rounds_per_season, K, mode="local")
-    elif paradigm == "Centralized_FedAvg":
+    elif paradigm in ("Centralized_FedAvg", "Centralized_FedProx", "Centralized_FedAvg_CL"):
         comm = compute_comm_cost(param_counts["total"], n_nodes, n_edges, n_rounds_per_season, K, mode="centralized")
     elif paradigm == "Standard_Gossip":
         comm = compute_comm_cost(param_counts["total"], n_nodes, n_edges, n_rounds_per_season, K, mode="decentralized")
