@@ -1,5 +1,5 @@
 """
-Time-Series Forecasting Models for NKT2027 (Week-Ahead L=336 -> H=336):
+Time-Series Forecasting Models for ICIIT2027 (Week-Ahead L=336 -> H=336):
   1. RevIN (Reversible Instance Normalization)
   2. DLinear (+ RevIN)
   3. DirectLSTM (2-layer LSTM, hidden=64, + RevIN)

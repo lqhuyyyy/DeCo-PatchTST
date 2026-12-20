@@ -1,5 +1,5 @@
 """
-Decentralized Federated Continual Learning (DFCL) Simulation Engine for NKT2027.
+Decentralized Federated Continual Learning (DFCL) Simulation Engine for ICIIT2027.
 
 Supports:
   - All Axis-B paradigms on identical DeCoPatchTST architecture, including:
@@ -23,7 +23,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from src.dataset import NKT2027DatasetBundle
+from src.dataset import ICIIT2027DatasetBundle
 from src.metrics import compute_cl_metrics, compute_comm_cost, compute_forecast_metrics
 from src.models import DeCoPatchTST
 
@@ -33,7 +33,7 @@ from src.models import DeCoPatchTST
 # ---------------------------------------------------------------------------
 
 def build_gpu_season_cache(
-    bundle: NKT2027DatasetBundle,
+    bundle: ICIIT2027DatasetBundle,
     channel_idx: int,
     device: torch.device,
     include_rolling_test: bool = True,
@@ -481,7 +481,7 @@ def evaluate_nodes_on_season(
 
 
 def run_dfcl_paradigm(
-    bundle: NKT2027DatasetBundle,
+    bundle: ICIIT2027DatasetBundle,
     gpu_data: Dict,
     paradigm: str,
     device: torch.device,

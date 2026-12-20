@@ -1,4 +1,4 @@
-"""Verify NKT2027DatasetBundle, compute 8-season Concept Drift stats, and evaluate Seasonal Naive floor."""
+"""Verify ICIIT2027DatasetBundle, compute 8-season Concept Drift stats, and evaluate Seasonal Naive floor."""
 
 import os
 import json
@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 
 from src.config import PROCESSED_DIR
-from src.dataset import NKT2027DatasetBundle
+from src.dataset import ICIIT2027DatasetBundle
 
 
 def smape(y_true: np.ndarray, y_pred: np.ndarray, eps: float = 1e-3) -> float:
@@ -15,7 +15,7 @@ def smape(y_true: np.ndarray, y_pred: np.ndarray, eps: float = 1e-3) -> float:
 
 
 def evaluate_dataset(name: str):
-    bundle = NKT2027DatasetBundle(PROCESSED_DIR, name)
+    bundle = ICIIT2027DatasetBundle(PROCESSED_DIR, name)
     print(f"\n{'='*72}")
     print(f"VERIFICATION & SEASONAL DRIFT EDA: {name.upper()} (N={bundle.n_nodes}, C={bundle.n_channels}, T={bundle.total_steps})")
     print(f"{'='*72}")

@@ -1,4 +1,4 @@
-"""Central configuration for NKT2027 preprocessing and DFCL experiments."""
+"""Central configuration for ICIIT2027 preprocessing and DFCL experiments."""
 
 import os
 

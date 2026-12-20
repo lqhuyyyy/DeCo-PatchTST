@@ -1,5 +1,5 @@
 """
-Forecasting & Continual Learning Evaluation Metrics for NKT2027.
+Forecasting & Continual Learning Evaluation Metrics for ICIIT2027.
 All forecasting metrics are computed strictly in original physical units (kWh / 30 min).
 """
 

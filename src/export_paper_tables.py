@@ -52,7 +52,7 @@ def main():
     datasets = ["London_energy", "Ausgrid_GC", "Ausgrid_GG", "Ausgrid_Net_Load"]
     lines = [
         "% ===========================================================================",
-        "% NKT2027 — Final Verified ACM LaTeX Tables (Full Package A Upgrade)",
+        "% ICIIT2027 — Final Verified ACM LaTeX Tables (Full Package A Upgrade)",
         "% ===========================================================================",
         "",
         "% --- TABLE II: 5-Seed Axis A Architecture Benchmark (incl. SOTA & PV NonNeg) ---",
