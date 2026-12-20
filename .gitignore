@@ -1,0 +1,23 @@
+# Virtual environments & caches
+.venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# Raw multi-GB datasets (download separately from Kaggle / Ausgrid)
+London Data/
+ausgrid-solar-data-master/
+
+# Large downloaded / intermediate zip archives & Kaggle duplicate render caches
+results.zip
+results_Note1.zip
+results (1).zip
+processed_data/*.zip
+results_dfcl/*.zip
+results_rigor_*/*.zip
+results_pkgA_*/*.zip
+iciit2027_packageA_*.zip
+**/__results___files/
+
+# Personal scratch notes
+NOTE.txt
