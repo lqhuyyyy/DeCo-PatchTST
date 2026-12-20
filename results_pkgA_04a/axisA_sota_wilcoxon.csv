@@ -1,0 +1,10 @@
+Dataset,Comparison,N_Households,Mean_Delta_MAE,Wilcoxon_Stat,p_value,Significant_p005,Significant_p001
+London_energy,DeCoPatchTST vs iTransformer,45,-0.0003886946192425,422.0,0.286581761398395,False,False
+London_energy,DeCoPatchTST vs TSMixer,45,0.0012278615310788,99.0,2.530833285163681e-07,True,True
+Ausgrid_GC,DeCoPatchTST vs iTransformer,60,0.0005531993537442,844.0,0.6012012645734974,False,False
+Ausgrid_GC,DeCoPatchTST vs TSMixer,60,0.0021896553620657,503.0,0.0024215129792919,True,False
+Ausgrid_GG,DeCoPatchTST vs iTransformer,60,-0.001162995595029,361.0,4.5360729749017466e-05,True,True
+Ausgrid_GG,DeCoPatchTST vs TSMixer,60,-0.0018955398218531,60.0,3.09047858118837e-10,True,True
+Ausgrid_GG,DeCoPatchTST vs DeCoPatchTST_NonNeg,60,0.0059575354793196,0.0,1.6295557943119345e-11,True,True
+Ausgrid_Net_Load,DeCoPatchTST vs iTransformer,60,0.0005471016218264,681.0,0.0849581520845306,False,False
+Ausgrid_Net_Load,DeCoPatchTST vs TSMixer,60,0.0024022099996606,351.0,3.2966280596793694e-05,True,True
