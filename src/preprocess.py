@@ -10,7 +10,7 @@ Outputs saved to processed_data/:
   - london_graph.npz / ausgrid_graph.npz
   - season_splits.json
   - eda_summary.json
-  - nkt2027_kaggle_bundle.zip
+  - iciit2027_kaggle_bundle.zip
 """
 
 import json
@@ -822,7 +822,7 @@ def verify_zero_leakage(splits: List[Dict], label: str) -> None:
 
 
 def package_kaggle_bundle() -> Tuple[str, float]:
-    bundle_path = os.path.join(PROCESSED_DIR, "nkt2027_kaggle_bundle.zip")
+    bundle_path = os.path.join(PROCESSED_DIR, "iciit2027_kaggle_bundle.zip")
     files_to_pack = [
         "london_45hh_2012_2013.npz",
         "ausgrid_60hh_2011_2013.npz",

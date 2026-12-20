@@ -1,5 +1,5 @@
 """
-Lightweight, Kaggle-ready Sliding Window Dataset Loader for NKT2027.
+Lightweight, Kaggle-ready Sliding Window Dataset Loader for ICIIT2027.
 Works both with pure NumPy (for LightGBM / Seasonal Naive / local checks)
 and with PyTorch (for DLinear / LSTM / PatchTST / Fisher-Guided DeCo-PatchTST on Kaggle GPU).
 """
@@ -11,7 +11,7 @@ from typing import Dict, List, Optional, Tuple
 import numpy as np
 
 
-class NKT2027DatasetBundle:
+class ICIIT2027DatasetBundle:
     """Loads one preprocessed dataset ('london' or 'ausgrid') from processed_data/ or Kaggle input dir."""
 
     def __init__(self, data_dir: str, dataset_name: str = "london"):
@@ -133,7 +133,7 @@ class NKT2027DatasetBundle:
 
 
 def make_torch_dataset(
-    bundle: NKT2027DatasetBundle,
+    bundle: ICIIT2027DatasetBundle,
     node_id: int,
     season_idx: int,
     split: str = "train",

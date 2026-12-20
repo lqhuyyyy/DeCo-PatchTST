@@ -114,7 +114,7 @@ Preprocessed tensors and P2P graphs are already committed under `processed_data/
 
 1. **Preprocessed Data:** Ready-to-use cleaned tensors and P2P graphs are included in `processed_data/` (or regenerate via `python -m src.preprocess`).
 2. **Run Benchmarks on Kaggle GPU (`T4 x2` / `P100`):**
-   - Upload `processed_data/` (or `nkt2027_kaggle_bundle.zip`) as a Kaggle Dataset.
+   - Upload `processed_data/` (or `iciit2027_kaggle_bundle.zip`) as a Kaggle Dataset.
    - Run notebooks `01` through `04b` (`04a` & `04b` natively distribute isolated subprocesses across `GPU T4 x2`).
 3. **Regenerate Paper Figures & ACM LaTeX Tables Locally:**
    ```bash
